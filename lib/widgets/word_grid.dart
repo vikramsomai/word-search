@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../models/word_entry.dart';
 import '../providers/game_provider.dart';
 
@@ -50,11 +51,13 @@ class _WordGridState extends State<WordGrid> {
     final dy = d.localPosition.dy - startCenter.dy;
     final dist = sqrt(dx * dx + dy * dy);
 
-    if (dist < cellSize * 0.35) {
-      _endRow = _startRow;
-      _endCol = _startCol;
-      widget.game.updateSelection([_startRow! * size + _startCol!]);
-      setState(() {});
+    if (dist < cellSize * 0.28) {
+      if (_endRow != _startRow || _endCol != _startCol) {
+        _endRow = _startRow;
+        _endCol = _startCol;
+        widget.game.updateSelection([_startRow! * size + _startCol!]);
+        setState(() {});
+      }
       return;
     }
 
@@ -66,36 +69,44 @@ class _WordGridState extends State<WordGrid> {
     final dr = dir[0];
     final dc = dir[1];
 
-    // Calculate step count based on projection
-    int steps;
+    // Calculate projected distance along direction
+    final double projectedDist;
     if (dr == 0) {
-      steps = (dx.abs() / cellSize + 0.15).floor();
+      projectedDist = dx.abs();
     } else if (dc == 0) {
-      steps = (dy.abs() / cellSize + 0.15).floor();
+      projectedDist = dy.abs();
     } else {
-      steps = (max(dx.abs(), dy.abs()) / cellSize + 0.15).floor();
+      projectedDist = (dx.abs() + dy.abs()) / 2.0;
     }
 
-    // Clamp steps so we don't exceed the grid bounds
-    int maxSteps = size;
+    // Responsive step detection with +0.35 threshold
+    int steps = (projectedDist / cellSize + 0.35).floor();
+
+    // Clamp steps to grid boundaries
+    int maxSteps = size - 1;
     if (dr > 0) maxSteps = min(maxSteps, (size - 1 - _startRow!) ~/ dr);
     if (dr < 0) maxSteps = min(maxSteps, _startRow! ~/ (-dr));
     if (dc > 0) maxSteps = min(maxSteps, (size - 1 - _startCol!) ~/ dc);
     if (dc < 0) maxSteps = min(maxSteps, _startCol! ~/ (-dc));
 
     steps = steps.clamp(0, maxSteps);
-    _endRow = _startRow! + steps * dr;
-    _endCol = _startCol! + steps * dc;
 
-    final newSelection = <int>[];
-    for (int i = 0; i <= steps; i++) {
-      final cellR = _startRow! + i * dr;
-      final cellC = _startCol! + i * dc;
-      newSelection.add(cellR * size + cellC);
+    final newEndRow = _startRow! + steps * dr;
+    final newEndCol = _startCol! + steps * dc;
+
+    if (newEndRow != _endRow || newEndCol != _endCol) {
+      _endRow = newEndRow;
+      _endCol = newEndCol;
+
+      final newSelection = <int>[];
+      for (int i = 0; i <= steps; i++) {
+        final cellR = _startRow! + i * dr;
+        final cellC = _startCol! + i * dc;
+        newSelection.add(cellR * size + cellC);
+      }
+      widget.game.updateSelection(newSelection);
+      setState(() {});
     }
-
-    widget.game.updateSelection(newSelection);
-    setState(() {});
   }
 
   void _onPointerUp(PointerUpEvent d) {
@@ -112,32 +123,58 @@ class _WordGridState extends State<WordGrid> {
     final p = widget.game.puzzle;
     if (p == null) return const SizedBox.shrink();
     final size = p.size;
+    final isDark = widget.game.isDarkTheme;
 
-    return AspectRatio(
-      aspectRatio: 1,
-      child: LayoutBuilder(
-        builder: (ctx, cons) {
-          final cellSize = cons.maxWidth / size;
-          return Listener(
-            behavior: HitTestBehavior.opaque,
-            onPointerDown: (d) => _onPointerDown(d, cellSize, size),
-            onPointerMove: (d) => _onPointerMove(d, cellSize, size),
-            onPointerUp: _onPointerUp,
-            child: CustomPaint(
-              size: Size(cons.maxWidth, cons.maxWidth),
-              painter: GridPainter(
-                puzzle: p,
-                game: widget.game,
-                startRow: _startRow,
-                startCol: _startCol,
-                endRow: _endRow,
-                endCol: _endCol,
-                cellSize: cellSize,
+    return LayoutBuilder(
+      builder: (ctx, cons) {
+        // Guarantee board is fully visible and fits both width and height constraints
+        final boardSize = min(cons.maxWidth, cons.maxHeight);
+        const padding = 10.0;
+        final gridAreaSize = max(0.0, boardSize - padding * 2);
+        final cellSize = gridAreaSize / size;
+
+        return Center(
+          child: Container(
+            width: boardSize,
+            height: boardSize,
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF111C33) : Colors.white,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(
+                color: isDark ? const Color(0xFF24365D) : const Color(0xFFE2E8F0),
+                width: 2.0,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(isDark ? 0.35 : 0.12),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            padding: const EdgeInsets.all(padding),
+            child: Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (d) => _onPointerDown(d, cellSize, size),
+              onPointerMove: (d) => _onPointerMove(d, cellSize, size),
+              onPointerUp: _onPointerUp,
+              child: CustomPaint(
+                size: Size(gridAreaSize, gridAreaSize),
+                painter: GridPainter(
+                  puzzle: p,
+                  game: widget.game,
+                  isDark: isDark,
+                  startRow: _startRow,
+                  startCol: _startCol,
+                  endRow: _endRow,
+                  endCol: _endCol,
+                  cellSize: cellSize,
+                ),
               ),
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -145,6 +182,7 @@ class _WordGridState extends State<WordGrid> {
 class GridPainter extends CustomPainter {
   final Puzzle puzzle;
   final GameProvider game;
+  final bool isDark;
   final int? startRow, startCol, endRow, endCol;
   final double cellSize;
 
@@ -154,6 +192,7 @@ class GridPainter extends CustomPainter {
   GridPainter({
     required this.puzzle,
     required this.game,
+    required this.isDark,
     required this.startRow,
     required this.startCol,
     required this.endRow,
@@ -175,12 +214,21 @@ class GridPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final tp = TextPainter(textDirection: TextDirection.ltr);
 
-    // 1. Draw subtle tile slots
+    // 1. Draw tile slots for clear board structure
     final tilePaint = Paint()
-      ..color = const Color(0xFFCBD5E1).withOpacity(0.35)
+      ..color = isDark
+          ? const Color(0xFF1B2945).withOpacity(0.85)
+          : const Color(0xFFF1F5F9)
       ..style = PaintingStyle.fill;
 
-    const tilePadding = 1.5;
+    final tileBorderPaint = Paint()
+      ..color = isDark
+          ? const Color(0xFF2A3D63).withOpacity(0.50)
+          : const Color(0xFFE2E8F0)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+
+    const tilePadding = 2.0;
     for (int r = 0; r < puzzle.size; r++) {
       for (int c = 0; c < puzzle.size; c++) {
         final rect = Rect.fromLTWH(
@@ -191,10 +239,11 @@ class GridPainter extends CustomPainter {
         );
         final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(8));
         canvas.drawRRect(rrect, tilePaint);
+        canvas.drawRRect(rrect, tileBorderPaint);
       }
     }
 
-    // 2. Draw Found Words (Vibrant solid-colored capsules matching reference game)
+    // 2. Draw Found Words (Vibrant solid-colored capsules)
     for (final w in puzzle.words) {
       if (!game.foundWords.contains(w.word)) continue;
       final color = game.getColorForWord(w.word);
@@ -210,15 +259,15 @@ class GridPainter extends CustomPainter {
 
       // Capsule body (solid and vibrant)
       final fillPaint = Paint()
-        ..color = color.withOpacity(0.88)
-        ..strokeWidth = cellSize * 0.76
+        ..color = color.withOpacity(0.92)
+        ..strokeWidth = cellSize * 0.78
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke;
       canvas.drawLine(startOffset, endOffset, fillPaint);
 
-      // Capsule shadow border
+      // Capsule sheen border
       final strokePaint = Paint()
-        ..color = Colors.black.withOpacity(0.12)
+        ..color = Colors.white.withOpacity(0.35)
         ..strokeWidth = 2.0
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke;
@@ -236,17 +285,24 @@ class GridPainter extends CustomPainter {
         (endRow! + 0.5) * cellSize,
       );
 
-      const activeColor = Color(0xFF1E88E5);
+      final activeColor = isDark ? const Color(0xFF00B0FF) : const Color(0xFF2563EB);
 
       final dragPaint = Paint()
-        ..color = activeColor.withOpacity(0.75)
-        ..strokeWidth = cellSize * 0.76
+        ..color = activeColor.withOpacity(0.82)
+        ..strokeWidth = cellSize * 0.78
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke;
       canvas.drawLine(startOffset, endOffset, dragPaint);
+
+      final dragBorder = Paint()
+        ..color = Colors.white.withOpacity(0.60)
+        ..strokeWidth = 2.0
+        ..strokeCap = StrokeCap.round
+        ..style = PaintingStyle.stroke;
+      canvas.drawLine(startOffset, endOffset, dragBorder);
     }
 
-    // 4. Draw Hint Highlight (Golden yellow circle around letter)
+    // 4. Draw Hint Highlight (Golden yellow circle with white ring)
     if (game.highlightedHintIndex != null) {
       final hintIdx = game.highlightedHintIndex!;
       final hr = hintIdx ~/ puzzle.size;
@@ -261,11 +317,14 @@ class GridPainter extends CustomPainter {
       final hintRingPaint = Paint()
         ..color = Colors.white
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0;
+        ..strokeWidth = 2.5;
       canvas.drawCircle(center, cellSize * 0.38, hintRingPaint);
     }
 
-    // 5. Draw Letters (Letters inside solved/active capsules turn pure white!)
+    // 5. Draw Letters with Increased Size & High Contrast
+    // - Dark Theme unhighlighted: PURE WHITE (Colors.white) so user can see clearly!
+    // - Light Theme unhighlighted: DEEP SLATE (0xFF0F172A)
+    // - Highlighted/Solved/Hint: PURE WHITE (Colors.white) with maximum boldness
     for (int r = 0; r < puzzle.size; r++) {
       for (int c = 0; c < puzzle.size; c++) {
         final idx = r * puzzle.size + c;
@@ -276,16 +335,19 @@ class GridPainter extends CustomPainter {
 
         final bool isHighlighted = isSolved || isSelected || isHint;
 
-        final Color textColor = isHighlighted ? Colors.white : const Color(0xFF1A202C);
-        final FontWeight fontWeight = isHighlighted ? FontWeight.w900 : FontWeight.w800;
-        final double fontSize = cellSize * (isHighlighted ? 0.54 : 0.48);
+        final Color textColor = isHighlighted
+            ? Colors.white
+            : (isDark ? Colors.white : const Color(0xFF0F172A));
+
+        // Increased font size so letters are easily visible
+        final double fontSize = cellSize * (isHighlighted ? 0.60 : 0.55);
 
         tp.text = TextSpan(
           text: letter,
-          style: TextStyle(
+          style: GoogleFonts.fredoka(
             fontSize: fontSize,
             color: textColor,
-            fontWeight: fontWeight,
+            fontWeight: FontWeight.w900,
             letterSpacing: 0.5,
           ),
         );

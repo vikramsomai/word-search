@@ -20,6 +20,7 @@ class GameProvider extends ChangeNotifier {
   int hints = 3;
   String? lastFound;
   bool daily = false;
+  bool isDarkTheme = true;
 
   // Timer & Scoring
   int elapsedSeconds = 0;
@@ -62,6 +63,7 @@ class GameProvider extends ChangeNotifier {
     sound.isMuted = await storage.getSoundMuted();
     level = await storage.getCategoryLevel(category);
     dailyStreak = await storage.getDailyStreak();
+    isDarkTheme = await storage.getDarkTheme();
 
     final todayStr = _todayDateStr();
     final lastDaily = await storage.getDailyCompletedDate();
@@ -78,6 +80,13 @@ class GameProvider extends ChangeNotifier {
   void toggleSound() {
     sound.toggleMute();
     storage.setSoundMuted(sound.isMuted);
+    notifyListeners();
+  }
+
+  void setDarkTheme(bool val) {
+    if (isDarkTheme == val) return;
+    isDarkTheme = val;
+    storage.setDarkTheme(val);
     notifyListeners();
   }
 

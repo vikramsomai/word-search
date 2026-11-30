@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
+import '../providers/game_provider.dart';
 import '../services/sound_service.dart';
 
 class PauseDialog extends StatefulWidget {
@@ -44,6 +46,14 @@ class _PauseDialogState extends State<PauseDialog> {
   final _sound = SoundService();
   bool _vibration = true;
   bool _darkTheme = true;
+
+  @override
+  void initState() {
+    super.initState();
+    try {
+      _darkTheme = context.read<GameProvider>().isDarkTheme;
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -138,6 +148,9 @@ class _PauseDialogState extends State<PauseDialog> {
                             onTap: () {
                               setState(() => _darkTheme = false);
                               _sound.playButtonTap();
+                              try {
+                                context.read<GameProvider>().setDarkTheme(false);
+                              } catch (_) {}
                             },
                             child: Container(
                               width: 38,
@@ -152,6 +165,11 @@ class _PauseDialogState extends State<PauseDialog> {
                                   width: 2.5,
                                 ),
                               ),
+                              child: const Icon(
+                                Icons.wb_sunny_rounded,
+                                size: 18,
+                                color: Color(0xFFFFA000),
+                              ),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -159,6 +177,9 @@ class _PauseDialogState extends State<PauseDialog> {
                             onTap: () {
                               setState(() => _darkTheme = true);
                               _sound.playButtonTap();
+                              try {
+                                context.read<GameProvider>().setDarkTheme(true);
+                              } catch (_) {}
                             },
                             child: Container(
                               width: 38,

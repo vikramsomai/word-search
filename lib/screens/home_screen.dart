@@ -92,7 +92,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           style: GoogleFonts.fredoka(
                             fontSize: 26,
                             fontWeight: FontWeight.w700,
-                            color: Colors.white,
+                            color: g.isDarkTheme ? Colors.white : const Color(0xFF0F172A),
                             letterSpacing: 1.0,
                           ),
                         ),

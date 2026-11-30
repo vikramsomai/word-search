@@ -7,6 +7,7 @@ class StorageService {
   static const _dailyDate = 'daily_date';
   static const _dailyStreak = 'daily_streak';
   static const _soundMuted = 'sound_muted';
+  static const _darkTheme = 'dark_theme';
 
   Future<int> getCoins() async =>
       (await SharedPreferences.getInstance()).getInt(_coins) ?? 100;
@@ -54,6 +55,12 @@ class StorageService {
 
   Future<void> setSoundMuted(bool muted) async =>
       (await SharedPreferences.getInstance()).setBool(_soundMuted, muted);
+
+  Future<bool> getDarkTheme() async =>
+      (await SharedPreferences.getInstance()).getBool(_darkTheme) ?? true;
+
+  Future<void> setDarkTheme(bool isDark) async =>
+      (await SharedPreferences.getInstance()).setBool(_darkTheme, isDark);
 
   Future<int> getStars(String category, int level) async =>
       (await SharedPreferences.getInstance()).getInt('${category}_${level}_stars') ?? 0;

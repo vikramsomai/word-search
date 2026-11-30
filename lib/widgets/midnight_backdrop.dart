@@ -1,46 +1,67 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/game_provider.dart';
 
-/// Reusable midnight backdrop matching com.mobilegame.wordsearch:
-/// Deep dark navy gradient, subtle twinkling stars, and silhouette mountains at the base.
+/// Reusable adaptive backdrop matching com.mobilegame.wordsearch:
+/// Supports Dark (Midnight navy with diamond stars & dark mountain silhouettes)
+/// and Light (Crisp sunny day sky with serene hills & soft sparkles).
 class MidnightBackdrop extends StatelessWidget {
   final Widget child;
   const MidnightBackdrop({super.key, required this.child});
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        // Base dark navy gradient
-        Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color(0xFF070D1E), // Deep midnight navy
-                Color(0xFF0F1A35),
-                Color(0xFF162547), // Slightly lighter near horizon
-              ],
-              stops: [0.0, 0.55, 1.0],
+    bool isDark = true;
+    try {
+      isDark = context.select<GameProvider, bool>((g) => g.isDarkTheme);
+    } catch (_) {
+      // Fallback if GameProvider not in tree
+    }
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeInOut,
+      child: Stack(
+        children: [
+          // Base gradient
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: isDark
+                    ? const [
+                        Color(0xFF070D1E), // Deep midnight navy
+                        Color(0xFF0F1A35),
+                        Color(0xFF162547), // Slightly lighter near horizon
+                      ]
+                    : const [
+                        Color(0xFF90CAF9), // Bright crisp blue sky
+                        Color(0xFFBBDEFB),
+                        Color(0xFFE3F2FD), // Soft misty horizon
+                      ],
+                stops: const [0.0, 0.55, 1.0],
+              ),
             ),
           ),
-        ),
-        // Starfield and silhouette mountains
-        const Positioned.fill(
-          child: CustomPaint(
-            painter: _MidnightPainter(),
+          // Starfield / sparkles and silhouette mountains
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _MidnightPainter(isDark: isDark),
+            ),
           ),
-        ),
-        // Content
-        Positioned.fill(child: child),
-      ],
+          // Content
+          Positioned.fill(child: child),
+        ],
+      ),
     );
   }
 }
 
 class _MidnightPainter extends CustomPainter {
-  const _MidnightPainter();
+  final bool isDark;
+  const _MidnightPainter({required this.isDark});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -49,8 +70,14 @@ class _MidnightPainter extends CustomPainter {
   }
 
   void _drawStars(Canvas canvas, Size size) {
-    final paint = Paint()..color = Colors.white.withOpacity(0.35);
-    final glowPaint = Paint()..color = const Color(0xFF90CAF9).withOpacity(0.2);
+    final paint = Paint()
+      ..color = isDark
+          ? Colors.white.withOpacity(0.35)
+          : const Color(0xFF1E88E5).withOpacity(0.18);
+    final glowPaint = Paint()
+      ..color = isDark
+          ? const Color(0xFF90CAF9).withOpacity(0.20)
+          : Colors.white.withOpacity(0.40);
 
     // Deterministic pseudo-random stars based on fixed seed
     final rng = Random(42);
@@ -63,7 +90,7 @@ class _MidnightPainter extends CustomPainter {
         // Diamond 4-point sparkle for prominent stars
         _drawDiamondStar(canvas, Offset(x, y), radius * 2.2, paint);
       } else {
-        // Soft glowing circular star
+        // Soft glowing circular star / sparkle
         canvas.drawCircle(Offset(x, y), radius * 1.8, glowPaint);
         canvas.drawCircle(Offset(x, y), radius, paint);
       }
@@ -85,8 +112,11 @@ class _MidnightPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
 
-    // Back mountain layer (dark navy-blue silhouette)
-    final backPaint = Paint()..color = const Color(0xFF0D172A).withOpacity(0.85);
+    // Back mountain layer (dark navy-blue in dark mode, gentle blue hills in light mode)
+    final backPaint = Paint()
+      ..color = isDark
+          ? const Color(0xFF0D172A).withOpacity(0.85)
+          : const Color(0xFF64B5F6).withOpacity(0.40);
     final backPath = Path()
       ..moveTo(0, h * 0.82)
       ..lineTo(w * 0.18, h * 0.74)
@@ -99,16 +129,18 @@ class _MidnightPainter extends CustomPainter {
       ..close();
     canvas.drawPath(backPath, backPaint);
 
-    // Front mountain & pine-tree silhouettes (deep dark shade)
-    final frontPaint = Paint()..color = const Color(0xFF070B14);
+    // Front mountain / pine silhouettes
+    final frontPaint = Paint()
+      ..color = isDark
+          ? const Color(0xFF070D1E)
+          : const Color(0xFF42A5F5).withOpacity(0.45);
     final frontPath = Path()
       ..moveTo(0, h * 0.88)
-      ..lineTo(w * 0.12, h * 0.84)
-      ..lineTo(w * 0.28, h * 0.87)
-      ..lineTo(w * 0.52, h * 0.82)
-      ..lineTo(w * 0.75, h * 0.86)
-      ..lineTo(w * 0.92, h * 0.83)
-      ..lineTo(w, h * 0.85)
+      ..lineTo(w * 0.12, h * 0.83)
+      ..lineTo(w * 0.32, h * 0.86)
+      ..lineTo(w * 0.55, h * 0.81)
+      ..lineTo(w * 0.78, h * 0.85)
+      ..lineTo(w, h * 0.80)
       ..lineTo(w, h)
       ..lineTo(0, h)
       ..close();
@@ -116,5 +148,6 @@ class _MidnightPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _MidnightPainter oldDelegate) =>
+      oldDelegate.isDark != isDark;
 }

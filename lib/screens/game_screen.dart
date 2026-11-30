@@ -96,7 +96,7 @@ class _GameScreenState extends State<GameScreen> {
                             style: GoogleFonts.fredoka(
                               fontSize: 24,
                               fontWeight: FontWeight.w700,
-                              color: Colors.white,
+                              color: g.isDarkTheme ? Colors.white : const Color(0xFF0F172A),
                               letterSpacing: 0.5,
                             ),
                           ),
@@ -106,7 +106,7 @@ class _GameScreenState extends State<GameScreen> {
                             style: GoogleFonts.fredoka(
                               fontSize: 13,
                               fontWeight: FontWeight.w500,
-                              color: const Color(0xFF90CAF9),
+                              color: g.isDarkTheme ? const Color(0xFF90CAF9) : const Color(0xFF1E88E5),
                             ),
                           ),
                         ],
@@ -168,12 +168,16 @@ class _GameScreenState extends State<GameScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE2E8F0),
+                      color: g.isDarkTheme ? const Color(0xFF111C33) : Colors.white,
                       borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: g.isDarkTheme ? const Color(0xFF24365D) : const Color(0xFFE2E8F0),
+                        width: 1.5,
+                      ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.25),
-                          blurRadius: 10,
+                          color: Colors.black.withOpacity(g.isDarkTheme ? 0.30 : 0.10),
+                          blurRadius: 12,
                           offset: const Offset(0, 4),
                         ),
                       ],
@@ -182,6 +186,7 @@ class _GameScreenState extends State<GameScreen> {
                       words: g.puzzle!.wordList,
                       foundWords: g.foundWords,
                       hintedWord: _getHintedWord(g),
+                      isDark: g.isDarkTheme,
                     ),
                   ),
                 ),
@@ -228,11 +233,13 @@ class _WordBankGrid extends StatelessWidget {
   final List<String> words;
   final Set<String> foundWords;
   final String? hintedWord;
+  final bool isDark;
 
   const _WordBankGrid({
     required this.words,
     required this.foundWords,
     this.hintedWord,
+    required this.isDark,
   });
 
   @override
@@ -260,7 +267,7 @@ class _WordBankGrid extends StatelessWidget {
                     child: Text(
                       w,
                       style: GoogleFonts.fredoka(
-                        fontSize: 16,
+                        fontSize: 17,
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
                         letterSpacing: 1.0,
@@ -270,12 +277,14 @@ class _WordBankGrid extends StatelessWidget {
                 : Text(
                     w,
                     style: GoogleFonts.fredoka(
-                      fontSize: 16,
+                      fontSize: 17,
                       fontWeight: FontWeight.w700,
-                      color: isFound ? const Color(0xFF94A3B8) : const Color(0xFF1E293B),
+                      color: isFound
+                          ? (isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8))
+                          : (isDark ? const Color(0xFFF1F5F9) : const Color(0xFF1E293B)),
                       letterSpacing: 1.0,
                       decoration: isFound ? TextDecoration.lineThrough : TextDecoration.none,
-                      decorationColor: const Color(0xFF64748B),
+                      decorationColor: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
                       decorationThickness: 2.5,
                     ),
                   ),
