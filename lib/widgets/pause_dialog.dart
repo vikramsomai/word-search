@@ -80,10 +80,10 @@ class _PauseDialogState extends State<PauseDialog> {
                     _RoundToggle(
                       icon: Icons.music_note_rounded,
                       label: 'Music',
-                      isActive: !_sound.isMuted,
+                      isActive: !_sound.isMusicMuted,
                       onTap: () {
                         setState(() {
-                          _sound.toggleMute();
+                          _sound.toggleMusic();
                         });
                         if (!_sound.isMuted) _sound.playButtonTap();
                       },

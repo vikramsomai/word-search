@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../providers/game_provider.dart';
+import '../services/sound_service.dart';
 import '../widgets/word_grid.dart';
 import '../widgets/level_complete_dialog.dart';
 import '../widgets/midnight_backdrop.dart';
@@ -15,6 +16,22 @@ class GameScreen extends StatefulWidget {
 
 class _GameScreenState extends State<GameScreen> {
   bool _dialogShown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<GameProvider>().sound.startBgm();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    SoundService().stopBgm();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
