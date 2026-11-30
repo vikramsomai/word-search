@@ -1,8 +1,10 @@
+import 'dart:math';
 import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../data/categories.dart';
+import '../data/stages_data.dart';
 import '../providers/game_provider.dart';
+import '../services/ad_service.dart';
 
 class LevelCompleteDialog extends StatefulWidget {
   final GameProvider game;
@@ -13,10 +15,18 @@ class LevelCompleteDialog extends StatefulWidget {
 }
 
 class _LevelCompleteDialogState extends State<LevelCompleteDialog>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late ConfettiController _confettiCtrl;
   late AnimationController _scaleCtrl;
   late Animation<double> _scaleAnim;
+
+  late AnimationController _progressCtrl;
+  late Animation<double> _progressAnim;
+
+  late AnimationController _coinPopCtrl;
+  late Animation<double> _coinPopAnim;
+
+  bool _rewardedAdClaimed = false;
 
   @override
   void initState() {
@@ -26,10 +36,38 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
 
     _scaleCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 400),
+      duration: const Duration(milliseconds: 450),
     );
     _scaleAnim = CurvedAnimation(parent: _scaleCtrl, curve: Curves.elasticOut);
     _scaleCtrl.forward();
+
+    // Stage Progress Animation (smooth sweep from prev to new)
+    final g = widget.game;
+    const stageTotal = 9;
+    final currentInStage = ((g.level - 1) % stageTotal) + 1;
+    final prevFraction = max(0.05, (currentInStage - 1) / stageTotal);
+    final targetFraction = (currentInStage / stageTotal).clamp(0.05, 1.0);
+
+    _progressCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+    _progressAnim = Tween<double>(begin: prevFraction, end: targetFraction).animate(
+      CurvedAnimation(parent: _progressCtrl, curve: Curves.easeOutCubic),
+    );
+
+    _coinPopCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 600),
+    );
+    _coinPopAnim = CurvedAnimation(parent: _coinPopCtrl, curve: Curves.bounceOut);
+
+    Future.delayed(const Duration(milliseconds: 250), () {
+      if (mounted) {
+        _progressCtrl.forward();
+        _coinPopCtrl.forward();
+      }
+    });
 
     widget.game.sound.playLevelWin();
   }
@@ -38,21 +76,61 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
   void dispose() {
     _confettiCtrl.dispose();
     _scaleCtrl.dispose();
+    _progressCtrl.dispose();
+    _coinPopCtrl.dispose();
     super.dispose();
+  }
+
+  void _onNextTapped() {
+    final g = widget.game;
+    g.sound.playButtonTap();
+
+    // Paced interstitial ad check
+    final adService = AdService();
+    if (adService.shouldShowInterstitial(currentLevel: g.level)) {
+      adService.showInterstitial(
+        context,
+        onDismissed: () {
+          g.nextLevel();
+          Navigator.of(context).pop();
+        },
+      );
+    } else {
+      g.nextLevel();
+      Navigator.of(context).pop();
+    }
+  }
+
+  void _onDoubleCoinsTapped() {
+    final g = widget.game;
+    g.sound.playButtonTap();
+
+    AdService().showRewardedAd(
+      context,
+      rewardDescription: 'Double Your Stage Coins (+30 🪙)!',
+      onRewardEarned: () {
+        setState(() {
+          _rewardedAdClaimed = true;
+          g.coins += 30;
+          g.storage.setCoins(g.coins);
+          g.sound.playWordFound();
+        });
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final g = widget.game;
-    final catInfo = appCategories.firstWhere(
-      (c) => c.name == g.category,
-      orElse: () => appCategories.first,
+
+    // Resolve category info or stage data
+    final stageInfo = all100Stages.firstWhere(
+      (s) => s.name.toLowerCase() == g.category.toLowerCase(),
+      orElse: () => all100Stages.first,
     );
 
-    // Calculate stage level progress (e.g. 2/9 in current stage)
     const stageTotal = 9;
     final currentInStage = ((g.level - 1) % stageTotal) + 1;
-    final progressFraction = currentInStage / stageTotal;
 
     return Stack(
       alignment: Alignment.center,
@@ -71,8 +149,8 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
               Color(0xFF1E88E5), // Blue
               Color(0xFFAB47BC), // Purple
             ],
-            numberOfParticles: 35,
-            emissionFrequency: 0.05,
+            numberOfParticles: 40,
+            emissionFrequency: 0.06,
             gravity: 0.15,
           ),
         ),
@@ -82,7 +160,7 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
           scale: _scaleAnim,
           child: Dialog(
             backgroundColor: Colors.transparent,
-            insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+            insetPadding: const EdgeInsets.symmetric(horizontal: 20),
             child: Stack(
               clipBehavior: Clip.none,
               alignment: Alignment.topCenter,
@@ -105,43 +183,72 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // ── Golden Header Section ──
+                        // ── Golden-Amber Header Section ──
                         Container(
                           width: double.infinity,
-                          color: const Color(0xFFFFCA28),
-                          padding: const EdgeInsets.fromLTRB(20, 52, 20, 20),
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Color(0xFFFFB300), // Amber Gold
+                                Color(0xFFFFA000),
+                              ],
+                            ),
+                          ),
+                          padding: const EdgeInsets.fromLTRB(20, 52, 20, 18),
                           child: Column(
                             children: [
                               Text(
-                                'Level ${g.level} Cleared!',
+                                stageInfo.name,
                                 textAlign: TextAlign.center,
                                 style: GoogleFonts.fredoka(
                                   fontSize: 28,
                                   fontWeight: FontWeight.w700,
-                                  color: const Color(0xFF78350F), // Bronze dark amber
-                                  letterSpacing: 0.8,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              // Mint Pill: Bonus coins badge
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFE0F2F1),
-                                  borderRadius: BorderRadius.circular(16),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withOpacity(0.06),
+                                  color: Colors.white,
+                                  letterSpacing: 0.5,
+                                  shadows: [
+                                    Shadow(
+                                      color: Colors.black.withOpacity(0.25),
                                       blurRadius: 4,
+                                      offset: const Offset(0, 2),
                                     ),
                                   ],
                                 ),
-                                child: Text(
-                                  g.daily ? 'Daily Reward: +50 🪙' : 'Reward: +25 🪙',
-                                  style: GoogleFonts.fredoka(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                    color: const Color(0xFF00695C),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Stage Completed!',
+                                style: GoogleFonts.fredoka(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFFFFF8E1),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              // Coin Reward Pop Badge
+                              ScaleTransition(
+                                scale: _coinPopAnim,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withOpacity(0.20),
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Text('🪙', style: TextStyle(fontSize: 18)),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        '+15 Coins Earned',
+                                        style: GoogleFonts.fredoka(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -153,7 +260,7 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
                         Container(
                           width: double.infinity,
                           color: Colors.white,
-                          padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
+                          padding: const EdgeInsets.fromLTRB(22, 24, 22, 24),
                           child: Column(
                             children: [
                               // Stage Progress Row (e.g. 2/9)
@@ -169,13 +276,11 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
                                     ),
                                   ),
                                   const Spacer(),
-                                  // Milestone 4 coin stack icon
                                   _CoinMilestone(
                                     label: '4',
                                     isReached: currentInStage >= 4,
                                   ),
-                                  const SizedBox(width: 32),
-                                  // Milestone 9 big coin stack icon
+                                  const SizedBox(width: 28),
                                   _CoinMilestone(
                                     label: '9',
                                     isReached: currentInStage >= 9,
@@ -185,41 +290,100 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
                               ),
                               const SizedBox(height: 10),
 
-                              // Segmented Progress Track
-                              Stack(
-                                children: [
-                                  Container(
-                                    height: 10,
-                                    width: double.infinity,
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFE2E8F0),
-                                      borderRadius: BorderRadius.circular(5),
-                                    ),
-                                  ),
-                                  FractionallySizedBox(
-                                    widthFactor: progressFraction.clamp(0.05, 1.0),
-                                    child: Container(
-                                      height: 10,
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF00C853),
-                                        borderRadius: BorderRadius.circular(5),
+                              // Animated Segmented Progress Track
+                              AnimatedBuilder(
+                                animation: _progressAnim,
+                                builder: (ctx, _) {
+                                  return Stack(
+                                    children: [
+                                      Container(
+                                        height: 12,
+                                        width: double.infinity,
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFE2E8F0),
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
                                       ),
+                                      FractionallySizedBox(
+                                        widthFactor: _progressAnim.value,
+                                        child: Container(
+                                          height: 12,
+                                          decoration: BoxDecoration(
+                                            gradient: const LinearGradient(
+                                              colors: [Color(0xFF00E676), Color(0xFF00C853)],
+                                            ),
+                                            borderRadius: BorderRadius.circular(6),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: const Color(0xFF00C853).withOpacity(0.4),
+                                                blurRadius: 6,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                              const SizedBox(height: 24),
+
+                              // Rewarded Video: 2X Coins Button
+                              if (!_rewardedAdClaimed)
+                                GestureDetector(
+                                  onTap: _onDoubleCoinsTapped,
+                                  child: Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                    margin: const EdgeInsets.only(bottom: 12),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFFFF8E1),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(color: const Color(0xFFFFA000), width: 1.5),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        const Text('🎬', style: TextStyle(fontSize: 18)),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          '2X COINS (+30 🪙)  •  WATCH AD',
+                                          style: GoogleFonts.fredoka(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                            color: const Color(0xFFE65100),
+                                            letterSpacing: 0.5,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                ],
-                              ),
-                              const SizedBox(height: 32),
+                                )
+                              else
+                                Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                  margin: const EdgeInsets.only(bottom: 12),
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFE8F5E9),
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: Text(
+                                    '🎉 2X Coins Claimed (+30 🪙)',
+                                    style: GoogleFonts.fredoka(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: const Color(0xFF2E7D32),
+                                    ),
+                                  ),
+                                ),
 
                               // Big Emerald Green "NEXT" 3D Pill Button
                               _Pill3DButton(
                                 text: 'NEXT',
                                 color: const Color(0xFF00C853),
                                 shadowColor: const Color(0xFF007E33),
-                                onTap: () {
-                                  g.sound.playButtonTap();
-                                  g.nextLevel();
-                                  Navigator.of(context).pop();
-                                },
+                                onTap: _onNextTapped,
                               ),
                             ],
                           ),
@@ -237,7 +401,7 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
                     height: 88,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: catInfo.primaryColor,
+                      color: stageInfo.color,
                       border: Border.all(color: Colors.white, width: 4),
                       boxShadow: [
                         BoxShadow(
@@ -249,7 +413,7 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
                     ),
                     alignment: Alignment.center,
                     child: Text(
-                      catInfo.emoji,
+                      stageInfo.emoji,
                       style: const TextStyle(fontSize: 42),
                     ),
                   ),
@@ -331,7 +495,7 @@ class _Pill3DButton extends StatelessWidget {
           boxShadow: [
             BoxShadow(
               color: shadowColor,
-              offset: const Offset(0, 6),
+              offset: const Offset(0, 5),
             ),
           ],
         ),
@@ -339,7 +503,7 @@ class _Pill3DButton extends StatelessWidget {
         child: Text(
           text,
           style: GoogleFonts.fredoka(
-            fontSize: 24,
+            fontSize: 22,
             fontWeight: FontWeight.w700,
             color: Colors.white,
             letterSpacing: 1.5,

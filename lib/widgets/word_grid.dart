@@ -12,9 +12,16 @@ class WordGrid extends StatefulWidget {
   State<WordGrid> createState() => _WordGridState();
 }
 
-class _WordGridState extends State<WordGrid> {
+class _WordGridState extends State<WordGrid> with TickerProviderStateMixin {
   int? _startRow, _startCol;
   int? _endRow, _endCol;
+
+  // Active Drag Shimmer Pulse Animation
+  late AnimationController _pulseCtrl;
+
+  // Word Solved Celebration Particle Burst Animation
+  late AnimationController _burstCtrl;
+  final List<GridParticle> _particles = [];
 
   static const List<List<int>> _octants = [
     [0, 1],   // 0: East
@@ -26,6 +33,29 @@ class _WordGridState extends State<WordGrid> {
     [-1, 0],  // 6: North
     [-1, 1],  // 7: North-East
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _pulseCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    )..repeat(reverse: true);
+
+    _burstCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    )..addListener(() {
+        if (mounted) setState(() {});
+      });
+  }
+
+  @override
+  void dispose() {
+    _pulseCtrl.dispose();
+    _burstCtrl.dispose();
+    super.dispose();
+  }
 
   void _onPointerDown(PointerDownEvent d, double cellSize, int size) {
     final r = (d.localPosition.dy / cellSize).floor().clamp(0, size - 1);
@@ -109,13 +139,63 @@ class _WordGridState extends State<WordGrid> {
     }
   }
 
-  void _onPointerUp(PointerUpEvent d) {
-    widget.game.checkSelection();
+  void _onPointerUp(PointerUpEvent d, double cellSize) {
+    final solved = widget.game.checkSelection();
+
+    if (solved && _startRow != null && _startCol != null && _endRow != null && _endCol != null) {
+      _spawnSolveBurst(cellSize);
+    }
+
     _startRow = null;
     _startCol = null;
     _endRow = null;
     _endCol = null;
     setState(() {});
+  }
+
+  void _spawnSolveBurst(double cellSize) {
+    _particles.clear();
+    final rng = Random();
+
+    final x1 = (_startCol! + 0.5) * cellSize;
+    final y1 = (_startRow! + 0.5) * cellSize;
+    final x2 = (_endCol! + 0.5) * cellSize;
+    final y2 = (_endRow! + 0.5) * cellSize;
+
+    const particleColors = [
+      Color(0xFFFFD700), // Gold
+      Color(0xFF00E676), // Emerald
+      Color(0xFF00B0FF), // Cyan
+      Color(0xFFFF4081), // Pink
+      Color(0xFFFF9100), // Amber
+      Colors.white,
+    ];
+
+    // Spawn 24 radiant sparkling particles along the solved word path
+    for (int i = 0; i < 24; i++) {
+      final t = rng.nextDouble();
+      final originX = x1 + (x2 - x1) * t;
+      final originY = y1 + (y2 - y1) * t;
+
+      final angle = rng.nextDouble() * 2 * pi;
+      final speed = 60.0 + rng.nextDouble() * 140.0;
+      final vx = cos(angle) * speed;
+      final vy = sin(angle) * speed;
+
+      final color = particleColors[i % particleColors.length];
+      final size = 4.0 + rng.nextDouble() * 6.0;
+
+      _particles.add(GridParticle(
+        x: originX,
+        y: originY,
+        vx: vx,
+        vy: vy,
+        color: color,
+        size: size,
+      ));
+    }
+
+    _burstCtrl.forward(from: 0.0);
   }
 
   @override
@@ -127,7 +207,6 @@ class _WordGridState extends State<WordGrid> {
 
     return LayoutBuilder(
       builder: (ctx, cons) {
-        // Guarantee board is fully visible and fits both width and height constraints
         final boardSize = min(cons.maxWidth, cons.maxHeight);
         const padding = 10.0;
         final gridAreaSize = max(0.0, boardSize - padding * 2);
@@ -157,19 +236,27 @@ class _WordGridState extends State<WordGrid> {
               behavior: HitTestBehavior.opaque,
               onPointerDown: (d) => _onPointerDown(d, cellSize, size),
               onPointerMove: (d) => _onPointerMove(d, cellSize, size),
-              onPointerUp: _onPointerUp,
-              child: CustomPaint(
-                size: Size(gridAreaSize, gridAreaSize),
-                painter: GridPainter(
-                  puzzle: p,
-                  game: widget.game,
-                  isDark: isDark,
-                  startRow: _startRow,
-                  startCol: _startCol,
-                  endRow: _endRow,
-                  endCol: _endCol,
-                  cellSize: cellSize,
-                ),
+              onPointerUp: (d) => _onPointerUp(d, cellSize),
+              child: AnimatedBuilder(
+                animation: _pulseCtrl,
+                builder: (context, child) {
+                  return CustomPaint(
+                    size: Size(gridAreaSize, gridAreaSize),
+                    painter: GridPainter(
+                      puzzle: p,
+                      game: widget.game,
+                      isDark: isDark,
+                      startRow: _startRow,
+                      startCol: _startCol,
+                      endRow: _endRow,
+                      endCol: _endCol,
+                      cellSize: cellSize,
+                      pulseProgress: _pulseCtrl.value,
+                      burstProgress: _burstCtrl.value,
+                      particles: _particles,
+                    ),
+                  );
+                },
               ),
             ),
           ),
@@ -179,12 +266,33 @@ class _WordGridState extends State<WordGrid> {
   }
 }
 
+class GridParticle {
+  final double x;
+  final double y;
+  final double vx;
+  final double vy;
+  final Color color;
+  final double size;
+
+  const GridParticle({
+    required this.x,
+    required this.y,
+    required this.vx,
+    required this.vy,
+    required this.color,
+    required this.size,
+  });
+}
+
 class GridPainter extends CustomPainter {
   final Puzzle puzzle;
   final GameProvider game;
   final bool isDark;
   final int? startRow, startCol, endRow, endCol;
   final double cellSize;
+  final double pulseProgress;
+  final double burstProgress;
+  final List<GridParticle> particles;
 
   // Set of all cell indices covered by found words
   late final Set<int> _solvedCells;
@@ -198,6 +306,9 @@ class GridPainter extends CustomPainter {
     required this.endRow,
     required this.endCol,
     required this.cellSize,
+    required this.pulseProgress,
+    required this.burstProgress,
+    required this.particles,
   }) {
     _solvedCells = <int>{};
     for (final w in puzzle.words) {
@@ -274,7 +385,7 @@ class GridPainter extends CustomPainter {
       canvas.drawLine(startOffset, endOffset, strokePaint);
     }
 
-    // 3. Draw Active Drag Selection Capsule
+    // 3. Draw Active Drag Selection Capsule with Animated Electric Glow Pulse
     if (startRow != null && startCol != null && endRow != null && endCol != null) {
       final startOffset = Offset(
         (startCol! + 0.5) * cellSize,
@@ -287,16 +398,26 @@ class GridPainter extends CustomPainter {
 
       final activeColor = isDark ? const Color(0xFF00B0FF) : const Color(0xFF2563EB);
 
+      // Outer animated pulse halo
+      final pulseHalo = Paint()
+        ..color = activeColor.withOpacity(0.20 + 0.18 * pulseProgress)
+        ..strokeWidth = cellSize * (0.84 + 0.08 * pulseProgress)
+        ..strokeCap = StrokeCap.round
+        ..style = PaintingStyle.stroke;
+      canvas.drawLine(startOffset, endOffset, pulseHalo);
+
+      // Main drag capsule body
       final dragPaint = Paint()
-        ..color = activeColor.withOpacity(0.82)
+        ..color = activeColor.withOpacity(0.85)
         ..strokeWidth = cellSize * 0.78
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke;
       canvas.drawLine(startOffset, endOffset, dragPaint);
 
+      // Bright inner glass reflection line
       final dragBorder = Paint()
-        ..color = Colors.white.withOpacity(0.60)
-        ..strokeWidth = 2.0
+        ..color = Colors.white.withOpacity(0.65 + 0.25 * pulseProgress)
+        ..strokeWidth = 2.5
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke;
       canvas.drawLine(startOffset, endOffset, dragBorder);
@@ -322,9 +443,6 @@ class GridPainter extends CustomPainter {
     }
 
     // 5. Draw Letters with Increased Size & High Contrast
-    // - Dark Theme unhighlighted: PURE WHITE (Colors.white) so user can see clearly!
-    // - Light Theme unhighlighted: DEEP SLATE (0xFF0F172A)
-    // - Highlighted/Solved/Hint: PURE WHITE (Colors.white) with maximum boldness
     for (int r = 0; r < puzzle.size; r++) {
       for (int c = 0; c < puzzle.size; c++) {
         final idx = r * puzzle.size + c;
@@ -339,8 +457,9 @@ class GridPainter extends CustomPainter {
             ? Colors.white
             : (isDark ? Colors.white : const Color(0xFF0F172A));
 
-        // Increased font size so letters are easily visible
-        final double fontSize = cellSize * (isHighlighted ? 0.60 : 0.55);
+        // Active selected letter micro-bounce
+        final double bounceScale = isSelected ? (1.0 + 0.08 * pulseProgress) : 1.0;
+        final double fontSize = cellSize * (isHighlighted ? 0.60 : 0.55) * bounceScale;
 
         tp.text = TextSpan(
           text: letter,
@@ -357,6 +476,22 @@ class GridPainter extends CustomPainter {
           r * cellSize + (cellSize - tp.height) / 2,
         );
         tp.paint(canvas, textOffset);
+      }
+    }
+
+    // 6. Draw Word Solved Celebration Particle Burst
+    if (burstProgress > 0.0 && burstProgress < 1.0 && particles.isNotEmpty) {
+      final opacity = (1.0 - burstProgress).clamp(0.0, 1.0);
+      for (final p in particles) {
+        final px = p.x + p.vx * burstProgress;
+        final py = p.y + p.vy * burstProgress + 30.0 * (burstProgress * burstProgress); // Gravity
+        final pRadius = p.size * (1.0 - burstProgress * 0.5);
+
+        final pPaint = Paint()
+          ..color = p.color.withOpacity(opacity)
+          ..style = PaintingStyle.fill;
+
+        canvas.drawCircle(Offset(px, py), pRadius, pPaint);
       }
     }
   }

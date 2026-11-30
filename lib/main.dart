@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import 'data/stages_data.dart';
 import 'providers/game_provider.dart';
 import 'screens/splash_screen.dart';
 
@@ -15,6 +16,7 @@ void main() async {
 
   final g = GameProvider();
   await g.load();
+  await loadStageWordsAsset();
   runApp(ChangeNotifierProvider.value(value: g, child: const MyApp()));
 }
 

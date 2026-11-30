@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../providers/game_provider.dart';
 import '../services/sound_service.dart';
+import '../services/ad_service.dart';
 import '../widgets/word_grid.dart';
 import '../widgets/level_complete_dialog.dart';
 import '../widgets/midnight_backdrop.dart';
@@ -114,33 +115,57 @@ class _GameScreenState extends State<GameScreen> {
                     ),
                     const SizedBox(width: 8),
 
-                    // Extra Word Book Icon
+                    // Extra Word Book Icon (Rewarded Ad: +50 Coins)
                     _RoundActionBtn(
                       icon: Icons.menu_book_rounded,
                       color: const Color(0xFFFFA000),
                       iconColor: Colors.white,
                       onTap: () {
                         g.sound.playButtonTap();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Found bonus words for extra coins!',
-                              style: GoogleFonts.fredoka(),
-                            ),
-                            duration: const Duration(seconds: 2),
-                            behavior: SnackBarBehavior.floating,
-                            backgroundColor: const Color(0xFF1E88E5),
-                          ),
+                        AdService().showRewardedAd(
+                          context,
+                          rewardDescription: 'Bonus Book: Claim +50 Coins 🪙!',
+                          onRewardEarned: () {
+                            g.coins += 50;
+                            g.storage.setCoins(g.coins);
+                            g.sound.playWordFound();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  '🎉 Claimed +50 Bonus Coins!',
+                                  style: GoogleFonts.fredoka(),
+                                ),
+                                duration: const Duration(seconds: 2),
+                                behavior: SnackBarBehavior.floating,
+                                backgroundColor: const Color(0xFF00C853),
+                              ),
+                            );
+                          },
                         );
                       },
                     ),
                     const SizedBox(width: 8),
 
-                    // Hint Button (Round Orange with Coin Cost)
+                    // Hint Button (Round Orange with Free Hint Ad Option)
                     _HintRoundBtn(
                       hints: g.hints,
                       coins: g.coins,
-                      onTap: () => g.hint(),
+                      onTap: () {
+                        if (g.hints <= 0 && g.coins < 10) {
+                          g.sound.playButtonTap();
+                          AdService().showRewardedAd(
+                            context,
+                            rewardDescription: 'Free Hint: Reveal Letter 💡!',
+                            onRewardEarned: () {
+                              g.hints += 1;
+                              g.storage.setHints(g.hints);
+                              g.hint();
+                            },
+                          );
+                        } else {
+                          g.hint();
+                        }
+                      },
                     ),
                     const SizedBox(width: 8),
 
@@ -245,52 +270,125 @@ class _WordBankGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colCount = words.length <= 6 ? 2 : 3;
+    final itemWidth = (MediaQuery.of(context).size.width - 80) / colCount;
 
     return Wrap(
       alignment: WrapAlignment.spaceEvenly,
       runSpacing: 8,
       spacing: 12,
       children: words.map((w) {
-        final isFound = foundWords.contains(w);
-        final isHinted = w == hintedWord;
+        return _WordBankChip(
+          word: w,
+          isFound: foundWords.contains(w),
+          isHinted: w == hintedWord,
+          isDark: isDark,
+          width: itemWidth,
+        );
+      }).toList(),
+    );
+  }
+}
 
-        return SizedBox(
-          width: (MediaQuery.of(context).size.width - 80) / colCount,
-          child: Center(
-            child: isHinted
-                ? Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFA000),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      w,
-                      style: GoogleFonts.fredoka(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                        letterSpacing: 1.0,
-                      ),
-                    ),
-                  )
-                : Text(
-                    w,
+class _WordBankChip extends StatefulWidget {
+  final String word;
+  final bool isFound;
+  final bool isHinted;
+  final bool isDark;
+  final double width;
+
+  const _WordBankChip({
+    required this.word,
+    required this.isFound,
+    required this.isHinted,
+    required this.isDark,
+    required this.width,
+  });
+
+  @override
+  State<_WordBankChip> createState() => _WordBankChipState();
+}
+
+class _WordBankChipState extends State<_WordBankChip> with SingleTickerProviderStateMixin {
+  late AnimationController _popCtrl;
+  late Animation<double> _scaleAnim;
+  bool _wasFound = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _popCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 400),
+    );
+    _scaleAnim = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween(begin: 1.0, end: 1.25).chain(CurveTween(curve: Curves.easeOut)),
+        weight: 45,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.25, end: 1.0).chain(CurveTween(curve: Curves.bounceOut)),
+        weight: 55,
+      ),
+    ]).animate(_popCtrl);
+
+    _wasFound = widget.isFound;
+  }
+
+  @override
+  void didUpdateWidget(covariant _WordBankChip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_wasFound && widget.isFound) {
+      _wasFound = true;
+      _popCtrl.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _popCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ScaleTransition(
+      scale: _scaleAnim,
+      child: SizedBox(
+        width: widget.width,
+        child: Center(
+          child: widget.isHinted
+              ? Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFA000),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    widget.word,
                     style: GoogleFonts.fredoka(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
-                      color: isFound
-                          ? (isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8))
-                          : (isDark ? const Color(0xFFF1F5F9) : const Color(0xFF1E293B)),
+                      color: Colors.white,
                       letterSpacing: 1.0,
-                      decoration: isFound ? TextDecoration.lineThrough : TextDecoration.none,
-                      decorationColor: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                      decorationThickness: 2.5,
                     ),
                   ),
-          ),
-        );
-      }).toList(),
+                )
+              : Text(
+                  widget.word,
+                  style: GoogleFonts.fredoka(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: widget.isFound
+                        ? (widget.isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8))
+                        : (widget.isDark ? const Color(0xFFF1F5F9) : const Color(0xFF1E293B)),
+                    letterSpacing: 1.0,
+                    decoration: widget.isFound ? TextDecoration.lineThrough : TextDecoration.none,
+                    decorationColor: widget.isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                    decorationThickness: 2.5,
+                  ),
+                ),
+        ),
+      ),
     );
   }
 }

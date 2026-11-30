@@ -1,6 +1,7 @@
 import 'dart:math';
 import '../models/word_entry.dart';
 import '../data/categories.dart';
+import '../data/stages_data.dart';
 
 class PuzzleGenerator {
   static const _dirsEasy = [[0, 1], [1, 0]];
@@ -33,7 +34,8 @@ class PuzzleGenerator {
     final size = sizeFor(difficulty: difficulty, level: level);
     final dirs = dirsFor(difficulty);
 
-    final allWords = List<String>.from(categoryWords[category] ?? categoryWords['Animals']!);
+    final stageWords = getWordsForStage(category);
+    final allWords = List<String>.from(stageWords ?? categoryWords[category] ?? categoryWords['Animals']!);
     allWords.shuffle(rng);
 
     final wordCount = (difficulty == 'Easy' ? 6 : difficulty == 'Medium' ? 8 : 10) + (level ~/ 4);

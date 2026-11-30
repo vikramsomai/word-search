@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../providers/game_provider.dart';
-import '../data/categories.dart';
+import '../data/stages_data.dart';
 import '../widgets/midnight_backdrop.dart';
 import '../widgets/pause_dialog.dart';
 import 'game_screen.dart';
@@ -16,37 +16,6 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final ScrollController _scrollCtrl = ScrollController();
-
-  static const List<_StageData> _allStages = [
-    _StageData(1, 'Food', '🌭', Color(0xFFE91E63)),
-    _StageData(2, 'Sports', '👟', Color(0xFF0288D1)),
-    _StageData(3, 'Stationery', '✏️', Color(0xFF7B1FA2)),
-    _StageData(4, 'Animals', '🦉', Color(0xFF00796B)),
-    _StageData(5, 'Nature', '🌿', Color(0xFF388E3C)),
-    _StageData(6, 'Transport', '🚚', Color(0xFFF57C00)),
-    _StageData(7, 'Art', '🎨', Color(0xFFD81B60)),
-    _StageData(8, 'Music', '🎸', Color(0xFF5E35B1)),
-    _StageData(9, 'Space', '🚀', Color(0xFF303F9F)),
-    _StageData(10, 'Weather', '❄️', Color(0xFF0097A7)),
-    _StageData(11, 'Candy', '🍬', Color(0xFFC2185B)),
-    _StageData(12, 'Fashion', '👠', Color(0xFF8E24AA)),
-    _StageData(13, 'Magic', '🎩', Color(0xFF4527A0)),
-    _StageData(14, 'Bakery', '🍪', Color(0xFFA1887F)),
-    _StageData(15, 'Games', '🧩', Color(0xFFD32F2F)),
-    _StageData(16, 'Time', '⏰', Color(0xFF1976D2)),
-    _StageData(17, 'Halloween', '🎃', Color(0xFFE65100)),
-    _StageData(18, 'Easter', '🥚', Color(0xFF689F38)),
-    _StageData(19, 'Fitness', '🏋️', Color(0xFF5D4037)),
-    _StageData(20, 'Travel', '🗺️', Color(0xFF00838F)),
-    _StageData(21, 'Wild West', '🤠', Color(0xFF8D6E63)),
-    _StageData(22, 'Castles', '🏰', Color(0xFF3949AB)),
-    _StageData(23, 'Fantasy', '👻', Color(0xFF7E57C2)),
-    _StageData(24, 'Library', '📚', Color(0xFF2E7D32)),
-    _StageData(25, 'Comics', '💬', Color(0xFFEF6C00)),
-    _StageData(26, 'Cinema', '🍿', Color(0xFFC62828)),
-    _StageData(27, 'Medieval', '🛡️', Color(0xFF424242)),
-    _StageData(28, 'Heroes', '🦸', Color(0xFF1565C0)),
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -114,17 +83,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
                   physics: const BouncingScrollPhysics(),
                   child: _StageMapGrid(
-                    stages: _allStages,
+                    stages: all100Stages,
                     activeStage: currentStageNumber,
                     currentLevel: g.level,
                     onSelectStage: (stage) {
                       g.sound.playButtonTap();
-                      // Find matching category or fallback
-                      final matchingCat = appCategories.firstWhere(
-                        (c) => c.name.toLowerCase() == stage.name.toLowerCase(),
-                        orElse: () => appCategories.first,
-                      );
-                      g.newPuzzle(cat: matchingCat.name);
+                      g.newPuzzle(cat: stage.name);
                       Navigator.of(context).push(_slideRoute(const GameScreen()));
                     },
                   ),
@@ -143,7 +107,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: GestureDetector(
                         onTap: () {
                           g.sound.playButtonTap();
-                          g.newPuzzle(cat: g.category);
+                          final curStage = all100Stages[(currentStageNumber - 1).clamp(0, all100Stages.length - 1)];
+                          g.newPuzzle(cat: curStage.name);
                           Navigator.of(context).push(_slideRoute(const GameScreen()));
                         },
                         child: Container(
@@ -207,24 +172,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-// ── Stage Data Model ──
-
-class _StageData {
-  final int stageNumber;
-  final String name;
-  final String emoji;
-  final Color color;
-
-  const _StageData(this.stageNumber, this.name, this.emoji, this.color);
-}
-
 // ── Sinuous Winding Stage Map Grid & Canvas ──
 
 class _StageMapGrid extends StatelessWidget {
-  final List<_StageData> stages;
+  final List<StageData> stages;
   final int activeStage;
   final int currentLevel;
-  final ValueChanged<_StageData> onSelectStage;
+  final ValueChanged<StageData> onSelectStage;
 
   const _StageMapGrid({
     required this.stages,
@@ -242,7 +196,7 @@ class _StageMapGrid extends StatelessWidget {
       children: List.generate(rowCount, (r) {
         // Snake order: even rows left-to-right (0..3), odd rows right-to-left (3..0)
         final isEvenRow = r % 2 == 0;
-        final rowStages = <_StageData>[];
+        final rowStages = <StageData>[];
         for (int c = 0; c < cols; c++) {
           final idx = r * cols + (isEvenRow ? c : (cols - 1 - c));
           if (idx < stages.length) {
@@ -276,8 +230,10 @@ class _StageMapGrid extends StatelessWidget {
                             shape: BoxShape.circle,
                             color: isUnlocked ? st.color : const Color(0xFF1E293B),
                             border: Border.all(
-                              color: isActive ? Colors.white : Colors.transparent,
-                              width: 3.5,
+                              color: isActive
+                                  ? Colors.white
+                                  : (st.isMilestone ? const Color(0xFFFFD700) : Colors.transparent),
+                              width: st.isMilestone ? 4.0 : 3.5,
                             ),
                             boxShadow: [
                               BoxShadow(
@@ -299,6 +255,17 @@ class _StageMapGrid extends StatelessWidget {
                                   size: 28,
                                 ),
                         ),
+
+                        // Milestone Crown / Star Badge
+                        if (st.isMilestone && isUnlocked)
+                          const Positioned(
+                            top: -8,
+                            right: -4,
+                            child: Text(
+                              '👑',
+                              style: TextStyle(fontSize: 18),
+                            ),
+                          ),
 
                         // Active Stage Progress Percentage Badge
                         if (isActive)
