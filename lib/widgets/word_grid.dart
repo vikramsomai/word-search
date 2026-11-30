@@ -14,7 +14,6 @@ class WordGrid extends StatefulWidget {
 class _WordGridState extends State<WordGrid> {
   int? _startRow, _startCol;
   int? _endRow, _endCol;
-  Offset? _dragPosition;
 
   static const List<List<int>> _octants = [
     [0, 1],   // 0: East
@@ -34,7 +33,6 @@ class _WordGridState extends State<WordGrid> {
     _startCol = c;
     _endRow = r;
     _endCol = c;
-    _dragPosition = d.localPosition;
 
     widget.game.updateSelection([r * size + c]);
     setState(() {});
@@ -42,7 +40,6 @@ class _WordGridState extends State<WordGrid> {
 
   void _onPointerMove(PointerMoveEvent d, double cellSize, int size) {
     if (_startRow == null || _startCol == null) return;
-    _dragPosition = d.localPosition;
 
     final startCenter = Offset(
       (_startCol! + 0.5) * cellSize,
@@ -107,7 +104,6 @@ class _WordGridState extends State<WordGrid> {
     _startCol = null;
     _endRow = null;
     _endCol = null;
-    _dragPosition = null;
     setState(() {});
   }
 
@@ -297,5 +293,5 @@ class GridPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant GridPainter old) => true;
+  bool shouldRepaint(covariant GridPainter oldDelegate) => true;
 }

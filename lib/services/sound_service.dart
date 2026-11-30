@@ -7,11 +7,7 @@ class SoundService {
 
   SoundService._internal();
 
-  bool _isMuted = false;
-  bool get isMuted => _isMuted;
-  set isMuted(bool value) {
-    _isMuted = value;
-  }
+  bool isMuted = false;
 
   bool _initialized = false;
   final List<AudioPlayer> _notePlayers = [];
@@ -36,11 +32,11 @@ class SoundService {
   }
 
   void toggleMute() {
-    _isMuted = !_isMuted;
+    isMuted = !isMuted;
   }
 
   Future<void> playNote(int index) async {
-    if (_isMuted) return;
+    if (isMuted) return;
     try {
       _ensureInitialized();
       final clamped = index.clamp(1, 8);
@@ -57,7 +53,7 @@ class SoundService {
   }
 
   Future<void> playWordFound() async {
-    if (_isMuted) return;
+    if (isMuted) return;
     try {
       _ensureInitialized();
       await _sfxPlayer?.stop();
@@ -68,7 +64,7 @@ class SoundService {
   }
 
   Future<void> playLevelWin() async {
-    if (_isMuted) return;
+    if (isMuted) return;
     try {
       _ensureInitialized();
       await _sfxPlayer?.stop();
@@ -79,7 +75,7 @@ class SoundService {
   }
 
   Future<void> playHint() async {
-    if (_isMuted) return;
+    if (isMuted) return;
     try {
       _ensureInitialized();
       await _sfxPlayer?.stop();
@@ -90,7 +86,7 @@ class SoundService {
   }
 
   Future<void> playButtonTap() async {
-    if (_isMuted) return;
+    if (isMuted) return;
     try {
       _ensureInitialized();
       await _sfxPlayer?.stop();
@@ -101,7 +97,7 @@ class SoundService {
   }
 
   Future<void> playCoin() async {
-    if (_isMuted) return;
+    if (isMuted) return;
     try {
       _ensureInitialized();
       await _sfxPlayer?.stop();

@@ -1,29 +1,58 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'providers/game_provider.dart';
-import 'screens/home_screen.dart';
+import 'screens/splash_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final g=GameProvider();
+  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.dark,
+  ));
+
+  final g = GameProvider();
   await g.load();
-  runApp(ChangeNotifierProvider.value(value:g,child:const MyApp()));
+  runApp(ChangeNotifierProvider.value(value: g, child: const MyApp()));
 }
+
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title:'Word Search',
-      theme:ThemeData(
-        colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFF3B82F6)),
-        useMaterial3:true,
-        scaffoldBackgroundColor:const Color(0xFFF4F7FB),
-        textTheme:GoogleFonts.nunitoTextTheme(),
+      title: 'Word Search',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF3B82F6),
+          brightness: Brightness.light,
+        ),
+        useMaterial3: true,
+        scaffoldBackgroundColor: const Color(0xFFF0F4FF),
+        textTheme: GoogleFonts.nunitoTextTheme(),
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: ElevatedButton.styleFrom(
+            elevation: 4,
+            shadowColor: Colors.black26,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          ),
+        ),
+        cardTheme: CardTheme(
+          elevation: 6,
+          shadowColor: Colors.black.withOpacity(0.12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+        ),
       ),
-      home:const HomeScreen(),
+      home: const SplashScreen(),
     );
   }
 }
-
