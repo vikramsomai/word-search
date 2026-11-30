@@ -1,6 +1,7 @@
 import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../data/categories.dart';
 import '../providers/game_provider.dart';
 
 class LevelCompleteDialog extends StatefulWidget {
@@ -12,321 +13,336 @@ class LevelCompleteDialog extends StatefulWidget {
 }
 
 class _LevelCompleteDialogState extends State<LevelCompleteDialog>
-    with TickerProviderStateMixin {
+    with SingleTickerProviderStateMixin {
   late ConfettiController _confettiCtrl;
   late AnimationController _scaleCtrl;
-  late AnimationController _starCtrl;
   late Animation<double> _scaleAnim;
-  late List<Animation<double>> _starAnims;
-
-  int _displayedCoins = 0;
-  late int _targetCoins;
 
   @override
   void initState() {
     super.initState();
-
-    _targetCoins = widget.game.daily ? 50 : 25;
-
-    _confettiCtrl = ConfettiController(duration: const Duration(seconds: 3));
+    _confettiCtrl = ConfettiController(duration: const Duration(seconds: 4));
     _confettiCtrl.play();
 
     _scaleCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 450),
+      duration: const Duration(milliseconds: 400),
     );
     _scaleAnim = CurvedAnimation(parent: _scaleCtrl, curve: Curves.elasticOut);
     _scaleCtrl.forward();
 
-    _starCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    );
-    _starAnims = List.generate(3, (i) {
-      return Tween<double>(begin: 0, end: 1).animate(
-        CurvedAnimation(
-          parent: _starCtrl,
-          curve: Interval(i * 0.25, 0.65 + i * 0.15, curve: Curves.elasticOut),
-        ),
-      );
-    });
-    Future.delayed(const Duration(milliseconds: 300), () {
-      if (mounted) _starCtrl.forward();
-    });
-
-    // Animate coin counter
-    _animateCoins();
-  }
-
-  void _animateCoins() {
-    const steps = 20;
-    for (int i = 1; i <= steps; i++) {
-      Future.delayed(Duration(milliseconds: 600 + i * 30), () {
-        if (mounted) {
-          setState(() {
-            _displayedCoins = (_targetCoins * i / steps).round();
-          });
-        }
-      });
-    }
+    widget.game.sound.playLevelWin();
   }
 
   @override
   void dispose() {
     _confettiCtrl.dispose();
     _scaleCtrl.dispose();
-    _starCtrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final stars = widget.game.starsEarned;
+    final g = widget.game;
+    final catInfo = appCategories.firstWhere(
+      (c) => c.name == g.category,
+      orElse: () => appCategories.first,
+    );
+
+    // Calculate stage level progress (e.g. 2/9 in current stage)
+    const stageTotal = 9;
+    final currentInStage = ((g.level - 1) % stageTotal) + 1;
+    final progressFraction = currentInStage / stageTotal;
 
     return Stack(
-      alignment: Alignment.topCenter,
+      alignment: Alignment.center,
       children: [
-        // Confetti burst
-        ConfettiWidget(
-          confettiController: _confettiCtrl,
-          blastDirectionality: BlastDirectionality.explosive,
-          emissionFrequency: 0.07,
-          numberOfParticles: 20,
-          gravity: 0.3,
-          shouldLoop: false,
-          colors: const [
-            Color(0xFFFFD166), Color(0xFFEF4444), Color(0xFF10B981),
-            Color(0xFF3B82F6), Color(0xFF8B5CF6), Color(0xFFF97316),
-          ],
+        // Fireworks / Confetti particles
+        Positioned(
+          top: 100,
+          child: ConfettiWidget(
+            confettiController: _confettiCtrl,
+            blastDirectionality: BlastDirectionality.explosive,
+            shouldLoop: false,
+            colors: const [
+              Color(0xFFE53935), // Red
+              Color(0xFF43A047), // Green
+              Color(0xFFFFB300), // Gold
+              Color(0xFF1E88E5), // Blue
+              Color(0xFFAB47BC), // Purple
+            ],
+            numberOfParticles: 35,
+            emissionFrequency: 0.05,
+            gravity: 0.15,
+          ),
         ),
 
-        // Dialog Card
+        // Main Two-Tone Dialog Card
         ScaleTransition(
           scale: _scaleAnim,
           child: Dialog(
             backgroundColor: Colors.transparent,
             insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Container(
-              padding: const EdgeInsets.all(28),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Colors.white, Color(0xFFF0F9FF)],
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                ),
-                borderRadius: BorderRadius.circular(28),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF3B82F6).withOpacity(0.2),
-                    blurRadius: 30,
-                    spreadRadius: 4,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Emoji + Title
-                  const Text('🎉', style: TextStyle(fontSize: 52)),
-                  const SizedBox(height: 6),
-                  Text(
-                    widget.game.daily ? 'Daily Complete!' : 'Level Clear!',
-                    style: GoogleFonts.fredoka(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xFF1E3A8A),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _getTimeMessage(widget.game.elapsedSeconds),
-                    style: GoogleFonts.nunito(
-                      fontSize: 13,
-                      color: const Color(0xFF64748B),
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // ── Star Rating ──
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(3, (i) {
-                      final filled = i < stars;
-                      return ScaleTransition(
-                        scale: _starAnims[i],
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          child: Text(
-                            filled ? '⭐' : '☆',
-                            style: TextStyle(
-                              fontSize: 40,
-                              color: filled
-                                  ? const Color(0xFFFBBF24)
-                                  : const Color(0xFFCBD5E1),
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // ── Coins Earned ──
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFFFEF3C7), Color(0xFFFDE68A)],
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.topCenter,
+              children: [
+                // Two-Tone Card Container
+                Container(
+                  margin: const EdgeInsets.only(top: 45),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(28),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.4),
+                        blurRadius: 24,
+                        offset: const Offset(0, 12),
                       ),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFFBBF24), width: 1.5),
-                    ),
-                    child: Row(
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(28),
+                    child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text('🪙', style: TextStyle(fontSize: 28)),
-                        const SizedBox(width: 10),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Coins Earned',
-                              style: GoogleFonts.nunito(
-                                fontSize: 11,
-                                color: const Color(0xFF78350F),
-                                fontWeight: FontWeight.w600,
+                        // ── Golden Header Section ──
+                        Container(
+                          width: double.infinity,
+                          color: const Color(0xFFFFCA28),
+                          padding: const EdgeInsets.fromLTRB(20, 52, 20, 20),
+                          child: Column(
+                            children: [
+                              Text(
+                                'Level ${g.level} Cleared!',
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.fredoka(
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.w700,
+                                  color: const Color(0xFF78350F), // Bronze dark amber
+                                  letterSpacing: 0.8,
+                                ),
                               ),
-                            ),
-                            Text(
-                              '+$_displayedCoins',
-                              style: GoogleFonts.fredoka(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w700,
-                                color: const Color(0xFFD97706),
+                              const SizedBox(height: 10),
+                              // Mint Pill: Bonus coins badge
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFE0F2F1),
+                                  borderRadius: BorderRadius.circular(16),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withOpacity(0.06),
+                                      blurRadius: 4,
+                                    ),
+                                  ],
+                                ),
+                                child: Text(
+                                  g.daily ? 'Daily Reward: +50 🪙' : 'Reward: +25 🪙',
+                                  style: GoogleFonts.fredoka(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: const Color(0xFF00695C),
+                                  ),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
+                        ),
+
+                        // ── Pure White Body Section ──
+                        Container(
+                          width: double.infinity,
+                          color: Colors.white,
+                          padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
+                          child: Column(
+                            children: [
+                              // Stage Progress Row (e.g. 2/9)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    '$currentInStage/$stageTotal',
+                                    style: GoogleFonts.fredoka(
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.w700,
+                                      color: const Color(0xFF1E293B),
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  // Milestone 4 coin stack icon
+                                  _CoinMilestone(
+                                    label: '4',
+                                    isReached: currentInStage >= 4,
+                                  ),
+                                  const SizedBox(width: 32),
+                                  // Milestone 9 big coin stack icon
+                                  _CoinMilestone(
+                                    label: '9',
+                                    isReached: currentInStage >= 9,
+                                    isBig: true,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+
+                              // Segmented Progress Track
+                              Stack(
+                                children: [
+                                  Container(
+                                    height: 10,
+                                    width: double.infinity,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFE2E8F0),
+                                      borderRadius: BorderRadius.circular(5),
+                                    ),
+                                  ),
+                                  FractionallySizedBox(
+                                    widthFactor: progressFraction.clamp(0.05, 1.0),
+                                    child: Container(
+                                      height: 10,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF00C853),
+                                        borderRadius: BorderRadius.circular(5),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 32),
+
+                              // Big Emerald Green "NEXT" 3D Pill Button
+                              _Pill3DButton(
+                                text: 'NEXT',
+                                color: const Color(0xFF00C853),
+                                shadowColor: const Color(0xFF007E33),
+                                onTap: () {
+                                  g.sound.playButtonTap();
+                                  g.nextLevel();
+                                  Navigator.of(context).pop();
+                                },
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
                   ),
+                ),
 
-                  const SizedBox(height: 24),
-
-                  // ── Next Level Button ──
-                  _PressableButton(
-                    label: widget.game.daily ? '🏠  Home' : '▶  Next Level',
-                    gradient: const [Color(0xFF3B82F6), Color(0xFF6366F1)],
-                    onTap: () {
-                      widget.game.sound.playButtonTap();
-                      if (!widget.game.daily) {
-                        widget.game.nextLevel();
-                      }
-                      Navigator.of(context).pop();
-                    },
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
+                // Floating Circular Stage Emblem on Top Border
+                Positioned(
+                  top: 0,
+                  child: Container(
+                    width: 88,
+                    height: 88,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: catInfo.primaryColor,
+                      border: Border.all(color: Colors.white, width: 4),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.35),
+                          blurRadius: 12,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    alignment: Alignment.center,
                     child: Text(
-                      'Back to Menu',
-                      style: GoogleFonts.nunito(
-                        color: const Color(0xFF94A3B8),
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                      ),
+                      catInfo.emoji,
+                      style: const TextStyle(fontSize: 42),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
       ],
     );
   }
-
-  String _getTimeMessage(int seconds) {
-    if (seconds < 30) return '⚡ Lightning fast!';
-    if (seconds < 60) return '🔥 Blazing speed!';
-    if (seconds < 120) return '👏 Great work!';
-    return '😊 Well done!';
-  }
 }
 
-class _PressableButton extends StatefulWidget {
+class _CoinMilestone extends StatelessWidget {
   final String label;
-  final List<Color> gradient;
-  final VoidCallback onTap;
-  const _PressableButton({required this.label, required this.gradient, required this.onTap});
+  final bool isReached;
+  final bool isBig;
+
+  const _CoinMilestone({
+    required this.label,
+    required this.isReached,
+    this.isBig = false,
+  });
 
   @override
-  State<_PressableButton> createState() => _PressableButtonState();
-}
-
-class _PressableButtonState extends State<_PressableButton>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 110),
-      lowerBound: 0.94,
-      upperBound: 1.0,
-      value: 1.0,
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(
+          isBig ? '💰' : '🪙',
+          style: TextStyle(fontSize: isBig ? 24 : 18),
+        ),
+        const SizedBox(height: 2),
+        Container(
+          width: 18,
+          height: 18,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: isReached ? const Color(0xFF00C853) : const Color(0xFFCBD5E1),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+            ),
+          ),
+        ),
+      ],
     );
   }
+}
 
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
+class _Pill3DButton extends StatelessWidget {
+  final String text;
+  final Color color;
+  final Color shadowColor;
+  final VoidCallback onTap;
+
+  const _Pill3DButton({
+    required this.text,
+    required this.color,
+    required this.shadowColor,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTapDown: (_) => _ctrl.reverse(),
-      onTapUp: (_) {
-        _ctrl.forward();
-        widget.onTap();
-      },
-      onTapCancel: () => _ctrl.forward(),
-      child: ScaleTransition(
-        scale: _ctrl,
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(colors: widget.gradient),
-            borderRadius: BorderRadius.circular(18),
-            boxShadow: [
-              BoxShadow(
-                color: widget.gradient.last.withOpacity(0.45),
-                blurRadius: 14,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Center(
-            child: Text(
-              widget.label,
-              style: GoogleFonts.fredoka(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.5,
-              ),
+      onTap: onTap,
+      child: Container(
+        width: double.infinity,
+        height: 56,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(28),
+          boxShadow: [
+            BoxShadow(
+              color: shadowColor,
+              offset: const Offset(0, 6),
             ),
+          ],
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          text,
+          style: GoogleFonts.fredoka(
+            fontSize: 24,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
+            letterSpacing: 1.5,
           ),
         ),
       ),

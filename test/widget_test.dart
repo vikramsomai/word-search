@@ -15,7 +15,7 @@ void main() {
     SoundService().isMuted = true;
   });
 
-  testWidgets('HomeScreen renders WORD SEARCH title', (WidgetTester tester) async {
+  testWidgets('HomeScreen renders Levels title and dock buttons', (WidgetTester tester) async {
     final game = GameProvider();
     await game.load();
 
@@ -35,8 +35,8 @@ void main() {
     // Pump once to let the first frame build
     await tester.pump();
 
-    expect(find.text('WORD SEARCH'), findsOneWidget);
-    expect(find.text('Daily Challenge'), findsOneWidget);
+    expect(find.text('Levels'), findsOneWidget);
+    expect(find.text('DAILY'), findsOneWidget);
 
     game.dispose();
   });

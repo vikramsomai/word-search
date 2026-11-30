@@ -148,6 +148,9 @@ class GridPainter extends CustomPainter {
   final int? startRow, startCol, endRow, endCol;
   final double cellSize;
 
+  // Set of all cell indices covered by found words
+  late final Set<int> _solvedCells;
+
   GridPainter({
     required this.puzzle,
     required this.game,
@@ -156,18 +159,28 @@ class GridPainter extends CustomPainter {
     required this.endRow,
     required this.endCol,
     required this.cellSize,
-  });
+  }) {
+    _solvedCells = <int>{};
+    for (final w in puzzle.words) {
+      if (!game.foundWords.contains(w.word)) continue;
+      for (int i = 0; i < w.word.length; i++) {
+        final r = w.startRow + w.dRow * i;
+        final c = w.startCol + w.dCol * i;
+        _solvedCells.add(r * puzzle.size + c);
+      }
+    }
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final tp = TextPainter(textDirection: TextDirection.ltr);
 
-    // 1. Draw subtle background tiles
+    // 1. Draw subtle tile slots
     final tilePaint = Paint()
-      ..color = const Color(0xFFF1F5F9)
+      ..color = const Color(0xFFCBD5E1).withOpacity(0.35)
       ..style = PaintingStyle.fill;
 
-    const tilePadding = 2.0;
+    const tilePadding = 1.5;
     for (int r = 0; r < puzzle.size; r++) {
       for (int c = 0; c < puzzle.size; c++) {
         final rect = Rect.fromLTWH(
@@ -181,7 +194,7 @@ class GridPainter extends CustomPainter {
       }
     }
 
-    // 2. Draw Found Words (Pill capsules with vibrant theme colors)
+    // 2. Draw Found Words (Vibrant solid-colored capsules matching reference game)
     for (final w in puzzle.words) {
       if (!game.foundWords.contains(w.word)) continue;
       final color = game.getColorForWord(w.word);
@@ -195,17 +208,17 @@ class GridPainter extends CustomPainter {
         (w.startRow + w.dRow * (w.word.length - 1) + 0.5) * cellSize,
       );
 
-      // Capsule body
+      // Capsule body (solid and vibrant)
       final fillPaint = Paint()
-        ..color = color.withOpacity(0.38)
-        ..strokeWidth = cellSize * 0.74
+        ..color = color.withOpacity(0.88)
+        ..strokeWidth = cellSize * 0.76
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke;
       canvas.drawLine(startOffset, endOffset, fillPaint);
 
-      // Capsule border
+      // Capsule shadow border
       final strokePaint = Paint()
-        ..color = color.withOpacity(0.85)
+        ..color = Colors.black.withOpacity(0.12)
         ..strokeWidth = 2.0
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke;
@@ -223,55 +236,49 @@ class GridPainter extends CustomPainter {
         (endRow! + 0.5) * cellSize,
       );
 
-      const activeColor = Color(0xFF3B82F6);
+      const activeColor = Color(0xFF1E88E5);
 
       final dragPaint = Paint()
-        ..color = activeColor.withOpacity(0.35)
-        ..strokeWidth = cellSize * 0.74
+        ..color = activeColor.withOpacity(0.75)
+        ..strokeWidth = cellSize * 0.76
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke;
       canvas.drawLine(startOffset, endOffset, dragPaint);
-
-      final dragBorder = Paint()
-        ..color = activeColor.withOpacity(0.8)
-        ..strokeWidth = 2.2
-        ..strokeCap = StrokeCap.round
-        ..style = PaintingStyle.stroke;
-      canvas.drawLine(startOffset, endOffset, dragBorder);
     }
 
-    // 4. Draw Hint Highlight
+    // 4. Draw Hint Highlight (Golden yellow circle around letter)
     if (game.highlightedHintIndex != null) {
       final hintIdx = game.highlightedHintIndex!;
       final hr = hintIdx ~/ puzzle.size;
       final hc = hintIdx % puzzle.size;
-      final hintRect = Rect.fromLTWH(
-        hc * cellSize + 2,
-        hr * cellSize + 2,
-        cellSize - 4,
-        cellSize - 4,
-      );
-      final hintPaint = Paint()
-        ..color = const Color(0xFFF59E0B).withOpacity(0.4)
+      final center = Offset((hc + 0.5) * cellSize, (hr + 0.5) * cellSize);
+
+      final hintCirclePaint = Paint()
+        ..color = const Color(0xFFFFA000)
         ..style = PaintingStyle.fill;
-      final hintBorder = Paint()
-        ..color = const Color(0xFFF59E0B)
+      canvas.drawCircle(center, cellSize * 0.38, hintCirclePaint);
+
+      final hintRingPaint = Paint()
+        ..color = Colors.white
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.0;
-      canvas.drawRRect(RRect.fromRectAndRadius(hintRect, const Radius.circular(10)), hintPaint);
-      canvas.drawRRect(RRect.fromRectAndRadius(hintRect, const Radius.circular(10)), hintBorder);
+        ..strokeWidth = 2.0;
+      canvas.drawCircle(center, cellSize * 0.38, hintRingPaint);
     }
 
-    // 5. Draw Letters
+    // 5. Draw Letters (Letters inside solved/active capsules turn pure white!)
     for (int r = 0; r < puzzle.size; r++) {
       for (int c = 0; c < puzzle.size; c++) {
         final idx = r * puzzle.size + c;
         final letter = puzzle.grid[idx];
+        final isSolved = _solvedCells.contains(idx);
         final isSelected = game.selected.contains(idx);
+        final isHint = game.highlightedHintIndex == idx;
 
-        final textColor = isSelected ? const Color(0xFF1E3A8A) : const Color(0xFF334155);
-        final fontWeight = isSelected ? FontWeight.w900 : FontWeight.w700;
-        final fontSize = cellSize * (isSelected ? 0.55 : 0.48);
+        final bool isHighlighted = isSolved || isSelected || isHint;
+
+        final Color textColor = isHighlighted ? Colors.white : const Color(0xFF1A202C);
+        final FontWeight fontWeight = isHighlighted ? FontWeight.w900 : FontWeight.w800;
+        final double fontSize = cellSize * (isHighlighted ? 0.54 : 0.48);
 
         tp.text = TextSpan(
           text: letter,
