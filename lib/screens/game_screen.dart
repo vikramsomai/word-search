@@ -2,15 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../providers/game_provider.dart';
-import '../services/sound_service.dart';
 import '../services/ad_service.dart';
-import '../widgets/word_grid.dart';
+import '../services/sound_service.dart';
+import '../widgets/extra_words_dialog.dart';
 import '../widgets/level_complete_dialog.dart';
-import '../widgets/midnight_backdrop.dart';
 import '../widgets/pause_dialog.dart';
+import '../widgets/word_grid.dart';
 
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key});
+
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
@@ -38,21 +39,26 @@ class _GameScreenState extends State<GameScreen> {
   Widget build(BuildContext context) {
     final g = context.watch<GameProvider>();
 
+    // Seamless Stage Victory Handling
     if (g.allFound && !_dialogShown) {
       _dialogShown = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          showDialog(
-            context: context,
-            barrierDismissible: false,
-            builder: (_) => LevelCompleteDialog(game: g),
-          ).then((_) {
-            if (mounted) {
-              _dialogShown = false;
-              Navigator.of(context).pop();
-            }
-          });
-        }
+        if (!mounted) return;
+        showDialog<String>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => LevelCompleteDialog(game: g),
+        ).then((action) {
+          if (!mounted) return;
+          _dialogShown = false;
+          if (action == 'home' || g.currentStage > 100) {
+            Navigator.of(context).pop();
+          } else {
+            // Stay directly in GameScreen for stages 1 to 99!
+            // Next stage is loaded in GameProvider.
+            setState(() {});
+          }
+        });
       });
     }
 
@@ -61,7 +67,7 @@ class _GameScreenState extends State<GameScreen> {
         child: SafeArea(
           child: Column(
             children: [
-              // ── Header Bar matching com.mobilegame.wordsearch ──
+              // ── Header Bar matching top casual mobile puzzle games ──
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Row(
@@ -76,20 +82,23 @@ class _GameScreenState extends State<GameScreen> {
                         PauseDialog.show(
                           context,
                           title: 'Pause',
-                          onContinue: () => Navigator.of(context).pop(),
+                          onRestart: () {
+                            Navigator.of(context).pop();
+                            g.loadStage(g.currentStage);
+                          },
                           onExit: () {
-                            Navigator.of(context).pop(); // pop dialog
-                            Navigator.of(context).pop(); // pop game screen
+                            Navigator.of(context).pop();
+                            Navigator.of(context).pop();
                           },
                         );
                       },
                     ),
                     const SizedBox(width: 12),
 
-                    // Centered Level Title
+                    // Stage Name & Stage Number
                     Expanded(
                       child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           Text(
                             g.category,
@@ -102,11 +111,11 @@ class _GameScreenState extends State<GameScreen> {
                             ),
                           ),
                           Text(
-                            g.daily ? 'Daily Challenge' : 'Level ${g.level}',
+                            g.daily ? 'Daily Challenge' : 'Stage ${g.currentStage}',
                             textAlign: TextAlign.center,
                             style: GoogleFonts.fredoka(
                               fontSize: 13,
-                              fontWeight: FontWeight.w500,
+                              fontWeight: FontWeight.w600,
                               color: g.isDarkTheme ? const Color(0xFF90CAF9) : const Color(0xFF1E88E5),
                             ),
                           ),
@@ -115,32 +124,17 @@ class _GameScreenState extends State<GameScreen> {
                     ),
                     const SizedBox(width: 8),
 
-                    // Extra Word Book Icon (Rewarded Ad: +50 Coins)
+                    // Extra Word Book Icon (Opens clean ExtraWordsDialog - NO AD)
                     _RoundActionBtn(
                       icon: Icons.menu_book_rounded,
                       color: const Color(0xFFFFA000),
                       iconColor: Colors.white,
+                      tooltip: 'Extra Words',
                       onTap: () {
                         g.sound.playButtonTap();
-                        AdService().showRewardedAd(
-                          context,
-                          rewardDescription: 'Bonus Book: Claim +50 Coins 🪙!',
-                          onRewardEarned: () {
-                            g.coins += 50;
-                            g.storage.setCoins(g.coins);
-                            g.sound.playWordFound();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  '🎉 Claimed +50 Bonus Coins!',
-                                  style: GoogleFonts.fredoka(),
-                                ),
-                                duration: const Duration(seconds: 2),
-                                behavior: SnackBarBehavior.floating,
-                                backgroundColor: const Color(0xFF00C853),
-                              ),
-                            );
-                          },
+                        showDialog(
+                          context: context,
+                          builder: (_) => ExtraWordsDialog(game: g),
                         );
                       },
                     ),
@@ -174,63 +168,38 @@ class _GameScreenState extends State<GameScreen> {
                       icon: Icons.refresh_rounded,
                       color: const Color(0xFFFF6D00),
                       iconColor: Colors.white,
+                      tooltip: 'Restart Stage',
                       onTap: () {
                         g.sound.playButtonTap();
-                        g.newPuzzle(cat: g.category);
+                        g.loadStage(g.currentStage);
                       },
                     ),
                   ],
                 ),
               ),
 
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
 
-              // ── Word Bank Card (Placed above the grid, matching reference game) ──
-              if (g.puzzle != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: g.isDarkTheme ? const Color(0xFF111C33) : Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: g.isDarkTheme ? const Color(0xFF24365D) : const Color(0xFFE2E8F0),
-                        width: 1.5,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(g.isDarkTheme ? 0.30 : 0.10),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: _WordBankGrid(
-                      words: g.puzzle!.wordList,
-                      foundWords: g.foundWords,
-                      hintedWord: _getHintedWord(g),
-                      isDark: g.isDarkTheme,
+              // ── Responsive 2-Column Word Bank Display ──
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: _buildWordBankGrid(g),
+              ),
+
+              const SizedBox(height: 8),
+
+              // ── Main Game Board with Keyed Stage Refresh ──
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  child: Center(
+                    child: WordGrid(
+                      key: ValueKey('grid_stage_${g.currentStage}_${g.puzzle?.grid.length}'),
+                      game: g,
                     ),
                   ),
                 ),
-
-              const SizedBox(height: 12),
-
-              // ── Word Grid Board ──
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: g.puzzle != null
-                      ? WordGrid(game: g)
-                      : const Center(
-                          child: CircularProgressIndicator(color: Colors.white),
-                        ),
-                ),
               ),
-
-              const SizedBox(height: 16),
             ],
           ),
         ),
@@ -238,179 +207,56 @@ class _GameScreenState extends State<GameScreen> {
     );
   }
 
-  String? _getHintedWord(GameProvider g) {
-    if (g.highlightedHintIndex == null || g.puzzle == null) return null;
-    final hintIdx = g.highlightedHintIndex!;
-    final r = hintIdx ~/ g.puzzle!.size;
-    final c = hintIdx % g.puzzle!.size;
-    for (final w in g.puzzle!.words) {
-      if (!g.foundWords.contains(w.word) && w.startRow == r && w.startCol == c) {
-        return w.word;
-      }
-    }
-    return null;
-  }
-}
+  Widget _buildWordBankGrid(GameProvider g) {
+    final words = g.puzzle?.words ?? [];
+    if (words.isEmpty) return const SizedBox.shrink();
 
-// ── Word Bank Grid (2 or 3 columns matching reference game) ──
+    return LayoutBuilder(
+      builder: (ctx, constraints) {
+        final colWidth = (constraints.maxWidth - 12) / 2;
 
-class _WordBankGrid extends StatelessWidget {
-  final List<String> words;
-  final Set<String> foundWords;
-  final String? hintedWord;
-  final bool isDark;
+        return Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: words.map((w) {
+            final isFound = g.foundWords.contains(w.word);
+            final wordColor = g.getColorForWord(w.word);
 
-  const _WordBankGrid({
-    required this.words,
-    required this.foundWords,
-    this.hintedWord,
-    required this.isDark,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colCount = words.length <= 6 ? 2 : 3;
-    final itemWidth = (MediaQuery.of(context).size.width - 80) / colCount;
-
-    return Wrap(
-      alignment: WrapAlignment.spaceEvenly,
-      runSpacing: 8,
-      spacing: 12,
-      children: words.map((w) {
-        return _WordBankChip(
-          word: w,
-          isFound: foundWords.contains(w),
-          isHinted: w == hintedWord,
-          isDark: isDark,
-          width: itemWidth,
+            return SizedBox(
+              width: colWidth,
+              child: _WordBankChip(
+                word: w.word,
+                isFound: isFound,
+                wordColor: wordColor,
+                isDark: g.isDarkTheme,
+              ),
+            );
+          }).toList(),
         );
-      }).toList(),
+      },
     );
   }
 }
 
-class _WordBankChip extends StatefulWidget {
-  final String word;
-  final bool isFound;
-  final bool isHinted;
-  final bool isDark;
-  final double width;
-
-  const _WordBankChip({
-    required this.word,
-    required this.isFound,
-    required this.isHinted,
-    required this.isDark,
-    required this.width,
-  });
-
-  @override
-  State<_WordBankChip> createState() => _WordBankChipState();
-}
-
-class _WordBankChipState extends State<_WordBankChip> with SingleTickerProviderStateMixin {
-  late AnimationController _popCtrl;
-  late Animation<double> _scaleAnim;
-  bool _wasFound = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _popCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 400),
-    );
-    _scaleAnim = TweenSequence<double>([
-      TweenSequenceItem(
-        tween: Tween(begin: 1.0, end: 1.25).chain(CurveTween(curve: Curves.easeOut)),
-        weight: 45,
-      ),
-      TweenSequenceItem(
-        tween: Tween(begin: 1.25, end: 1.0).chain(CurveTween(curve: Curves.bounceOut)),
-        weight: 55,
-      ),
-    ]).animate(_popCtrl);
-
-    _wasFound = widget.isFound;
-  }
-
-  @override
-  void didUpdateWidget(covariant _WordBankChip oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!_wasFound && widget.isFound) {
-      _wasFound = true;
-      _popCtrl.forward(from: 0.0);
-    }
-  }
-
-  @override
-  void dispose() {
-    _popCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ScaleTransition(
-      scale: _scaleAnim,
-      child: SizedBox(
-        width: widget.width,
-        child: Center(
-          child: widget.isHinted
-              ? Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFA000),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    widget.word,
-                    style: GoogleFonts.fredoka(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                      letterSpacing: 1.0,
-                    ),
-                  ),
-                )
-              : Text(
-                  widget.word,
-                  style: GoogleFonts.fredoka(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: widget.isFound
-                        ? (widget.isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8))
-                        : (widget.isDark ? const Color(0xFFF1F5F9) : const Color(0xFF1E293B)),
-                    letterSpacing: 1.0,
-                    decoration: widget.isFound ? TextDecoration.lineThrough : TextDecoration.none,
-                    decorationColor: widget.isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                    decorationThickness: 2.5,
-                  ),
-                ),
-        ),
-      ),
-    );
-  }
-}
-
-// ── Circular Action Buttons ──
-
+/// Circular Action Button
 class _RoundActionBtn extends StatelessWidget {
   final IconData icon;
   final Color color;
   final Color iconColor;
   final VoidCallback onTap;
+  final String? tooltip;
 
   const _RoundActionBtn({
     required this.icon,
     required this.color,
     required this.iconColor,
     required this.onTap,
+    this.tooltip,
   });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    final btn = GestureDetector(
       onTap: onTap,
       child: Container(
         width: 44,
@@ -420,18 +266,25 @@ class _RoundActionBtn extends StatelessWidget {
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.3),
-              blurRadius: 6,
+              color: color.withOpacity(0.4),
+              blurRadius: 8,
               offset: const Offset(0, 3),
             ),
           ],
         ),
+        alignment: Alignment.center,
         child: Icon(icon, color: iconColor, size: 24),
       ),
     );
+
+    if (tooltip != null) {
+      return Tooltip(message: tooltip!, child: btn);
+    }
+    return btn;
   }
 }
 
+/// Circular Hint Button with badge & ad option
 class _HintRoundBtn extends StatelessWidget {
   final int hints;
   final int coins;
@@ -445,65 +298,207 @@ class _HintRoundBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasFreeHint = hints > 0;
+    final canAfford = coins >= 10;
+    final isAd = !hasFreeHint && !canAfford;
+
     return GestureDetector(
       onTap: onTap,
       child: Stack(
         clipBehavior: Clip.none,
-        alignment: Alignment.center,
         children: [
           Container(
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: const Color(0xFFFFA000),
+              color: isAd ? const Color(0xFF00C853) : const Color(0xFFFFA000),
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFFFFA000).withOpacity(0.4),
+                  color: (isAd ? const Color(0xFF00C853) : const Color(0xFFFFA000)).withOpacity(0.4),
                   blurRadius: 8,
                   offset: const Offset(0, 3),
                 ),
               ],
             ),
-            child: const Icon(
-              Icons.lightbulb_rounded,
+            alignment: Alignment.center,
+            child: Icon(
+              isAd ? Icons.play_arrow_rounded : Icons.lightbulb_rounded,
               color: Colors.white,
               size: 24,
             ),
           ),
           Positioned(
-            bottom: -6,
+            right: -2,
+            bottom: -2,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(8),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.2),
-                    blurRadius: 4,
-                  ),
-                ],
+                color: isAd ? Colors.amber[800] : const Color(0xFF1E293B),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.white, width: 1.5),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    hints > 0 ? '$hints' : '10',
-                    style: GoogleFonts.fredoka(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xFFB45309),
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  const Text('🪙', style: TextStyle(fontSize: 8)),
-                ],
+              child: Text(
+                isAd ? 'AD' : (hasFreeHint ? '$hints' : '10🪙'),
+                style: GoogleFonts.fredoka(
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Animated Chip that pops and strikes through when word is found
+class _WordBankChip extends StatefulWidget {
+  final String word;
+  final bool isFound;
+  final Color wordColor;
+  final bool isDark;
+
+  const _WordBankChip({
+    required this.word,
+    required this.isFound,
+    required this.wordColor,
+    required this.isDark,
+  });
+
+  @override
+  State<_WordBankChip> createState() => _WordBankChipState();
+}
+
+class _WordBankChipState extends State<_WordBankChip>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _popCtrl;
+  late Animation<double> _scaleAnim;
+
+  @override
+  void initState() {
+    super.initState();
+    _popCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 350),
+    );
+    _scaleAnim = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.25), weight: 50),
+      TweenSequenceItem(tween: Tween(begin: 1.25, end: 1.0), weight: 50),
+    ]).animate(CurvedAnimation(parent: _popCtrl, curve: Curves.easeOut));
+
+    if (widget.isFound) {
+      _popCtrl.value = 1.0;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _WordBankChip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isFound && widget.isFound) {
+      _popCtrl.forward(from: 0.0);
+    } else if (oldWidget.isFound && !widget.isFound) {
+      _popCtrl.reset();
+    }
+  }
+
+  @override
+  void dispose() {
+    _popCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isFound = widget.isFound;
+    final isDark = widget.isDark;
+
+    return AnimatedBuilder(
+      animation: _scaleAnim,
+      builder: (context, child) {
+        return Transform.scale(
+          scale: _scaleAnim.value,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 250),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: isFound
+                  ? (isDark
+                      ? widget.wordColor.withOpacity(0.25)
+                      : widget.wordColor.withOpacity(0.18))
+                  : (isDark
+                      ? const Color(0xFF1E293B)
+                      : Colors.white),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isFound
+                    ? widget.wordColor
+                    : (isDark
+                        ? const Color(0xFF334155)
+                        : const Color(0xFFE2E8F0)),
+                width: isFound ? 2.0 : 1.2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
+                  blurRadius: 4,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (isFound) ...[
+                  Icon(Icons.check_rounded, color: widget.wordColor, size: 16),
+                  const SizedBox(width: 4),
+                ],
+                Text(
+                  widget.word,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.fredoka(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.0,
+                    color: isFound
+                        ? widget.wordColor
+                        : (isDark ? Colors.white : const Color(0xFF1E293B)),
+                    decoration: isFound ? TextDecoration.lineThrough : null,
+                    decorationColor: widget.wordColor,
+                    decorationThickness: 2.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Dynamic Theme Backdrop
+class MidnightBackdrop extends StatelessWidget {
+  final Widget child;
+  const MidnightBackdrop({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.watch<GameProvider>().isDarkTheme;
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isDark
+              ? const [Color(0xFF0A0F1D), Color(0xFF0F172A), Color(0xFF1E293B)]
+              : const [Color(0xFFF8FAFC), Color(0xFFF1F5F9), Color(0xFFE2E8F0)],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ),
+      ),
+      child: child,
     );
   }
 }

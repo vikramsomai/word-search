@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
-import '../providers/game_provider.dart';
 import '../data/stages_data.dart';
-import '../widgets/midnight_backdrop.dart';
+import '../providers/game_provider.dart';
+import '../widgets/get_coins_dialog.dart';
 import '../widgets/pause_dialog.dart';
 import 'game_screen.dart';
 
@@ -18,19 +18,24 @@ class _HomeScreenState extends State<HomeScreen> {
   final ScrollController _scrollCtrl = ScrollController();
 
   @override
+  void dispose() {
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final g = context.watch<GameProvider>();
     final isDailyDone = g.isDailyCompletedToday;
-
-    // Calculate which stage is active based on overall level
-    final currentStageNumber = ((g.level - 1) ~/ 9) + 1;
+    final currentStage = g.currentStage;
+    final unlockedStage = g.unlockedStage;
 
     return Scaffold(
       body: MidnightBackdrop(
         child: SafeArea(
           child: Stack(
             children: [
-              // ── Top Header Bar matching com.mobilegame.wordsearch ──
+              // ── Top Header Bar matching top mobile puzzle games ──
               Positioned(
                 top: 0,
                 left: 0,
@@ -67,8 +72,17 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
 
-                      // Coins Display Pill with Green '+'
-                      _CoinsPill(coins: g.coins),
+                      // Coins Display Pill with functional Green '+'
+                      _CoinsPill(
+                        coins: g.coins,
+                        onTap: () {
+                          g.sound.playButtonTap();
+                          showDialog(
+                            context: context,
+                            builder: (_) => GetCoinsDialog(game: g),
+                          );
+                        },
+                      ),
                     ],
                   ),
                 ),
@@ -84,11 +98,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   physics: const BouncingScrollPhysics(),
                   child: _StageMapGrid(
                     stages: all100Stages,
-                    activeStage: currentStageNumber,
-                    currentLevel: g.level,
+                    activeStage: currentStage,
+                    unlockedStage: unlockedStage,
                     onSelectStage: (stage) {
                       g.sound.playButtonTap();
-                      g.newPuzzle(cat: stage.name);
+                      g.loadStage(stage.stageNumber);
                       Navigator.of(context).push(_slideRoute(const GameScreen()));
                     },
                   ),
@@ -102,50 +116,125 @@ class _HomeScreenState extends State<HomeScreen> {
                 right: 20,
                 child: Row(
                   children: [
-                    // Big Green "LEVEL X" 3D Pill Button
+                    // Big Green "STAGE X" 3D Pill Button
                     Expanded(
                       child: GestureDetector(
                         onTap: () {
                           g.sound.playButtonTap();
-                          final curStage = all100Stages[(currentStageNumber - 1).clamp(0, all100Stages.length - 1)];
-                          g.newPuzzle(cat: curStage.name);
+                          g.loadStage(currentStage);
                           Navigator.of(context).push(_slideRoute(const GameScreen()));
                         },
                         child: Container(
                           height: 60,
                           decoration: BoxDecoration(
-                            color: const Color(0xFF00C853),
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF00E676), Color(0xFF00C853)],
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                            ),
                             borderRadius: BorderRadius.circular(30),
-                            boxShadow: const [
+                            boxShadow: [
                               BoxShadow(
-                                color: Color(0xFF007E33),
-                                offset: Offset(0, 6),
+                                color: const Color(0xFF00C853).withOpacity(0.45),
+                                blurRadius: 14,
+                                offset: const Offset(0, 6),
                               ),
                             ],
+                            border: Border.all(color: Colors.white.withOpacity(0.4), width: 2),
                           ),
                           alignment: Alignment.center,
                           child: Text(
-                            'LEVEL ${g.level}',
+                            'STAGE $currentStage',
                             style: GoogleFonts.fredoka(
-                              fontSize: 26,
+                              fontSize: 22,
                               fontWeight: FontWeight.w700,
                               color: Colors.white,
-                              letterSpacing: 1.5,
+                              letterSpacing: 2.0,
+                              shadows: [
+                                Shadow(
+                                  color: Colors.black.withOpacity(0.3),
+                                  blurRadius: 4,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
                             ),
                           ),
                         ),
                       ),
                     ),
+
                     const SizedBox(width: 14),
 
-                    // Round Blue "DAILY" Button
-                    _DailyDockButton(
-                      isDone: isDailyDone,
+                    // Square Blue "DAILY" Button
+                    GestureDetector(
                       onTap: () {
                         g.sound.playButtonTap();
-                        g.newPuzzle(dailyMode: true);
+                        g.loadStage(1, dailyMode: true);
                         Navigator.of(context).push(_slideRoute(const GameScreen()));
                       },
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Container(
+                            width: 60,
+                            height: 60,
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFF29B6F6), Color(0xFF0288D1)],
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                              ),
+                              borderRadius: BorderRadius.circular(20),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFF0288D1).withOpacity(0.4),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                              border: Border.all(color: Colors.white.withOpacity(0.35), width: 2),
+                            ),
+                            alignment: Alignment.center,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(Icons.calendar_month_rounded, color: Colors.white, size: 24),
+                                Text(
+                                  'DAILY',
+                                  style: GoogleFonts.fredoka(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (!isDailyDone)
+                            Positioned(
+                              top: -4,
+                              right: -4,
+                              child: Container(
+                                width: 18,
+                                height: 18,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFFF1744),
+                                  shape: BoxShape.circle,
+                                ),
+                                alignment: Alignment.center,
+                                child: const Text(
+                                  '!',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -157,16 +246,14 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  PageRouteBuilder _slideRoute(Widget page) {
+  static Route _slideRoute(Widget page) {
     return PageRouteBuilder(
-      pageBuilder: (c, a, b) => page,
-      transitionsBuilder: (c, a, b, child) => SlideTransition(
-        position: Tween<Offset>(
-          begin: const Offset(1, 0),
-          end: Offset.zero,
-        ).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
-        child: child,
-      ),
+      pageBuilder: (context, anim, secAnim) => page,
+      transitionsBuilder: (context, anim, secAnim, child) {
+        final tween = Tween(begin: const Offset(1, 0), end: Offset.zero)
+            .chain(CurveTween(curve: Curves.easeOutCubic));
+        return SlideTransition(position: anim.drive(tween), child: child);
+      },
       transitionDuration: const Duration(milliseconds: 350),
     );
   }
@@ -177,13 +264,13 @@ class _HomeScreenState extends State<HomeScreen> {
 class _StageMapGrid extends StatelessWidget {
   final List<StageData> stages;
   final int activeStage;
-  final int currentLevel;
+  final int unlockedStage;
   final ValueChanged<StageData> onSelectStage;
 
   const _StageMapGrid({
     required this.stages,
     required this.activeStage,
-    required this.currentLevel,
+    required this.unlockedStage,
     required this.onSelectStage,
   });
 
@@ -193,119 +280,112 @@ class _StageMapGrid extends StatelessWidget {
     final rowCount = (stages.length / cols).ceil();
 
     return Column(
-      children: List.generate(rowCount, (r) {
-        // Snake order: even rows left-to-right (0..3), odd rows right-to-left (3..0)
-        final isEvenRow = r % 2 == 0;
+      children: List.generate(rowCount, (rowIdx) {
+        final isEvenRow = rowIdx % 2 == 0;
+        final startIdx = rowIdx * cols;
         final rowStages = <StageData>[];
+
         for (int c = 0; c < cols; c++) {
-          final idx = r * cols + (isEvenRow ? c : (cols - 1 - c));
+          final idx = startIdx + c;
           if (idx < stages.length) {
             rowStages.add(stages[idx]);
           }
         }
 
+        final orderedStages = isEvenRow ? rowStages : rowStages.reversed.toList();
+
         return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          padding: const EdgeInsets.symmetric(vertical: 14),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: rowStages.map((st) {
-              final isUnlocked = st.stageNumber <= activeStage;
+            children: orderedStages.map((st) {
+              final isUnlocked = st.stageNumber <= unlockedStage;
               final isActive = st.stageNumber == activeStage;
-              final progressPct = isActive ? '${((currentLevel - 1) % 9 + 1) * 11}%' : '100%';
+              final isCompleted = st.stageNumber < unlockedStage;
 
               return GestureDetector(
                 onTap: isUnlocked ? () => onSelectStage(st) : null,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Stack(
-                      clipBehavior: Clip.none,
-                      alignment: Alignment.center,
-                      children: [
-                        // Stage Circle
-                        Container(
-                          width: 68,
-                          height: 68,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: isUnlocked ? st.color : const Color(0xFF1E293B),
-                            border: Border.all(
-                              color: isActive
-                                  ? Colors.white
-                                  : (st.isMilestone ? const Color(0xFFFFD700) : Colors.transparent),
-                              width: st.isMilestone ? 4.0 : 3.5,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: (isUnlocked ? st.color : Colors.black).withOpacity(0.35),
-                                blurRadius: 10,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          alignment: Alignment.center,
-                          child: isUnlocked
-                              ? Text(
-                                  st.emoji,
-                                  style: const TextStyle(fontSize: 32),
-                                )
-                              : const Icon(
-                                  Icons.lock_rounded,
-                                  color: Colors.white70,
-                                  size: 28,
-                                ),
-                        ),
-
-                        // Milestone Crown / Star Badge
-                        if (st.isMilestone && isUnlocked)
-                          const Positioned(
-                            top: -8,
-                            right: -4,
-                            child: Text(
-                              '👑',
-                              style: TextStyle(fontSize: 18),
-                            ),
-                          ),
-
-                        // Active Stage Progress Percentage Badge
-                        if (isActive)
-                          Positioned(
-                            top: -6,
-                            left: -6,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(10),
-                                boxShadow: [
+                child: SizedBox(
+                  width: 68,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Stage Circle
+                      Stack(
+                        clipBehavior: Clip.none,
+                        alignment: Alignment.center,
+                        children: [
+                          Container(
+                            width: 58,
+                            height: 58,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: isUnlocked
+                                  ? LinearGradient(
+                                      colors: isActive
+                                          ? [const Color(0xFF00E676), const Color(0xFF00C853)]
+                                          : [st.color, st.color.withOpacity(0.8)],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                    )
+                                  : const LinearGradient(
+                                      colors: [Color(0xFF334155), Color(0xFF1E293B)],
+                                    ),
+                              boxShadow: [
+                                if (isUnlocked)
                                   BoxShadow(
-                                    color: Colors.black.withOpacity(0.25),
-                                    blurRadius: 4,
+                                    color: (isActive ? const Color(0xFF00C853) : st.color).withOpacity(0.4),
+                                    blurRadius: isActive ? 12 : 6,
+                                    offset: const Offset(0, 4),
                                   ),
-                                ],
-                              ),
-                              child: Text(
-                                progressPct,
-                                style: GoogleFonts.fredoka(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  color: const Color(0xFF1E293B),
-                                ),
+                              ],
+                              border: Border.all(
+                                color: isActive
+                                    ? Colors.white
+                                    : (isUnlocked ? Colors.white.withOpacity(0.4) : const Color(0xFF475569)),
+                                width: isActive ? 3.0 : 1.5,
                               ),
                             ),
+                            alignment: Alignment.center,
+                            child: isUnlocked
+                                ? (isCompleted
+                                    ? const Icon(Icons.check_rounded, color: Colors.white, size: 28)
+                                    : Text(st.emoji, style: const TextStyle(fontSize: 26)))
+                                : const Icon(Icons.lock_rounded, color: Color(0xFF64748B), size: 22),
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Stage ${st.stageNumber}',
-                      style: GoogleFonts.fredoka(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: isUnlocked ? Colors.white : const Color(0xFF64748B),
+
+                          // Milestone Crown Badge on stages 10, 20, 30... 100
+                          if (st.isMilestone)
+                            Positioned(
+                              top: -8,
+                              right: -4,
+                              child: Container(
+                                padding: const EdgeInsets.all(2),
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFFFA000),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Text('👑', style: TextStyle(fontSize: 12)),
+                              ),
+                            ),
+                        ],
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 6),
+
+                      // Stage Label
+                      Text(
+                        'Stage ${st.stageNumber}',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.fredoka(
+                          fontSize: 11,
+                          fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                          color: isActive
+                              ? const Color(0xFF00E676)
+                              : (isUnlocked ? Colors.white70 : const Color(0xFF64748B)),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               );
             }).toList(),
@@ -316,45 +396,50 @@ class _StageMapGrid extends StatelessWidget {
   }
 }
 
-// ── Top Bar Coins Pill ──
+// ── Coins Display Pill with functional Green '+' ──
 
 class _CoinsPill extends StatelessWidget {
   final int coins;
-  const _CoinsPill({required this.coins});
+  final VoidCallback onTap;
+
+  const _CoinsPill({required this.coins, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E293B).withOpacity(0.85),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF334155), width: 1.5),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text('🪙', style: TextStyle(fontSize: 16)),
-          const SizedBox(width: 6),
-          Text(
-            '$coins',
-            style: GoogleFonts.fredoka(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1E293B).withOpacity(0.85),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFF334155), width: 1.5),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('🪙', style: TextStyle(fontSize: 16)),
+            const SizedBox(width: 6),
+            Text(
+              '$coins',
+              style: GoogleFonts.fredoka(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            width: 26,
-            height: 26,
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              color: Color(0xFF00C853),
+            const SizedBox(width: 8),
+            Container(
+              width: 26,
+              height: 26,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Color(0xFF00C853),
+              ),
+              child: const Icon(Icons.add_rounded, color: Colors.white, size: 18),
             ),
-            child: const Icon(Icons.add_rounded, color: Colors.white, size: 18),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -385,88 +470,14 @@ class _RoundActionBtn extends StatelessWidget {
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.3),
-              blurRadius: 6,
+              color: color.withOpacity(0.4),
+              blurRadius: 8,
               offset: const Offset(0, 3),
             ),
           ],
         ),
-        child: Icon(icon, color: Colors.white, size: 24),
-      ),
-    );
-  }
-}
-
-// ── Bottom Dock Daily Button ──
-
-class _DailyDockButton extends StatelessWidget {
-  final bool isDone;
-  final VoidCallback onTap;
-
-  const _DailyDockButton({required this.isDone, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Stack(
-        clipBehavior: Clip.none,
         alignment: Alignment.center,
-        children: [
-          Container(
-            width: 60,
-            height: 60,
-            decoration: BoxDecoration(
-              color: const Color(0xFF1976D2),
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0xFF0D47A1),
-                  offset: Offset(0, 5),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.calendar_today_rounded, color: Colors.white, size: 22),
-                const SizedBox(height: 2),
-                Text(
-                  'DAILY',
-                  style: GoogleFonts.fredoka(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                    letterSpacing: 0.8,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (!isDone)
-            Positioned(
-              top: -3,
-              right: -3,
-              child: Container(
-                width: 16,
-                height: 16,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE53935),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
-                ),
-                alignment: Alignment.center,
-                child: const Text(
-                  '!',
-                  style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w900,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-        ],
+        child: Icon(icon, color: Colors.white, size: 24),
       ),
     );
   }

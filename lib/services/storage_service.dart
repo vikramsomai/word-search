@@ -8,6 +8,8 @@ class StorageService {
   static const _dailyStreak = 'daily_streak';
   static const _soundMuted = 'sound_muted';
   static const _darkTheme = 'dark_theme';
+  static const _unlockedStage = 'unlocked_stage';
+  static const _extraWords = 'extra_words_count';
 
   Future<int> getCoins() async =>
       (await SharedPreferences.getInstance()).getInt(_coins) ?? 100;
@@ -18,6 +20,21 @@ class StorageService {
       (await SharedPreferences.getInstance()).getInt(_hints) ?? 3;
   Future<void> setHints(int v) async =>
       (await SharedPreferences.getInstance()).setInt(_hints, v);
+
+  Future<int> getMaxUnlockedStage() async =>
+      (await SharedPreferences.getInstance()).getInt(_unlockedStage) ?? 1;
+  Future<void> setMaxUnlockedStage(int stage) async {
+    final p = await SharedPreferences.getInstance();
+    final cur = p.getInt(_unlockedStage) ?? 1;
+    if (stage > cur) {
+      await p.setInt(_unlockedStage, stage);
+    }
+  }
+
+  Future<int> getExtraWordsCount() async =>
+      (await SharedPreferences.getInstance()).getInt(_extraWords) ?? 0;
+  Future<void> setExtraWordsCount(int count) async =>
+      (await SharedPreferences.getInstance()).setInt(_extraWords, count);
 
   Future<Set<String>> getCompleted() async =>
       ((await SharedPreferences.getInstance()).getStringList(_completed) ?? [])

@@ -16,7 +16,7 @@ class _WordGridState extends State<WordGrid> with TickerProviderStateMixin {
   int? _startRow, _startCol;
   int? _endRow, _endCol;
 
-  // Active Drag Shimmer Pulse Animation
+  // Active Drag Shimmer Pulse & Hint Pulse Animation
   late AnimationController _pulseCtrl;
 
   // Word Solved Celebration Particle Burst Animation
@@ -39,7 +39,7 @@ class _WordGridState extends State<WordGrid> with TickerProviderStateMixin {
     super.initState();
     _pulseCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1100),
+      duration: const Duration(milliseconds: 1000),
     )..repeat(reverse: true);
 
     _burstCtrl = AnimationController(
@@ -178,7 +178,7 @@ class _WordGridState extends State<WordGrid> with TickerProviderStateMixin {
       final originY = y1 + (y2 - y1) * t;
 
       final angle = rng.nextDouble() * 2 * pi;
-      final speed = 60.0 + rng.nextDouble() * 140.0;
+      final speed = 70.0 + rng.nextDouble() * 160.0;
       final vx = cos(angle) * speed;
       final vy = sin(angle) * speed;
 
@@ -423,18 +423,27 @@ class GridPainter extends CustomPainter {
       canvas.drawLine(startOffset, endOffset, dragBorder);
     }
 
-    // 4. Draw Hint Highlight (Golden yellow circle with white ring)
+    // 4. Draw Hint Highlight (Noticeably pulsing golden target cell with expanding halo)
     if (game.highlightedHintIndex != null) {
       final hintIdx = game.highlightedHintIndex!;
       final hr = hintIdx ~/ puzzle.size;
       final hc = hintIdx % puzzle.size;
       final center = Offset((hc + 0.5) * cellSize, (hr + 0.5) * cellSize);
 
+      // Outer animated breathing halo
+      final haloRadius = cellSize * (0.38 + 0.14 * pulseProgress);
+      final hintHaloPaint = Paint()
+        ..color = const Color(0xFFFFD54F).withOpacity(0.20 + 0.35 * (1.0 - pulseProgress))
+        ..style = PaintingStyle.fill;
+      canvas.drawCircle(center, haloRadius + 6, hintHaloPaint);
+
+      // Inner glowing target circle
       final hintCirclePaint = Paint()
         ..color = const Color(0xFFFFA000)
         ..style = PaintingStyle.fill;
       canvas.drawCircle(center, cellSize * 0.38, hintCirclePaint);
 
+      // Crisp white accent ring
       final hintRingPaint = Paint()
         ..color = Colors.white
         ..style = PaintingStyle.stroke
@@ -484,18 +493,19 @@ class GridPainter extends CustomPainter {
       final opacity = (1.0 - burstProgress).clamp(0.0, 1.0);
       for (final p in particles) {
         final px = p.x + p.vx * burstProgress;
-        final py = p.y + p.vy * burstProgress + 30.0 * (burstProgress * burstProgress); // Gravity
+        final py = p.y + p.vy * burstProgress + 35.0 * (burstProgress * burstProgress); // Gravity
         final pRadius = p.size * (1.0 - burstProgress * 0.5);
 
         final pPaint = Paint()
           ..color = p.color.withOpacity(opacity)
           ..style = PaintingStyle.fill;
-
         canvas.drawCircle(Offset(px, py), pRadius, pPaint);
       }
     }
   }
 
   @override
-  bool shouldRepaint(covariant GridPainter oldDelegate) => true;
+  bool shouldRepaint(covariant GridPainter oldDelegate) {
+    return true; // Continuously animated by _pulseCtrl and _burstCtrl
+  }
 }

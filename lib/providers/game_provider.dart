@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../data/stages_data.dart';
 import '../models/word_entry.dart';
 import '../services/puzzle_generator.dart';
 import '../services/storage_service.dart';
@@ -12,8 +13,11 @@ class GameProvider extends ChangeNotifier {
 
   Puzzle? puzzle;
   String difficulty = 'Easy';
-  String category = 'Animals';
+  String category = 'Baking';
   int level = 1;
+  int currentStage = 1;
+  int unlockedStage = 1;
+
   Set<String> foundWords = {};
   List<int> selected = [];
   int coins = 100;
@@ -21,6 +25,11 @@ class GameProvider extends ChangeNotifier {
   String? lastFound;
   bool daily = false;
   bool isDarkTheme = true;
+
+  // Extra Words system
+  int extraWordsCount = 0;
+  Set<String> extraWordsFound = {};
+  String? lastFoundExtraWord;
 
   // Timer & Scoring
   int elapsedSeconds = 0;
@@ -61,13 +70,17 @@ class GameProvider extends ChangeNotifier {
     coins = await storage.getCoins();
     hints = await storage.getHints();
     sound.isMuted = await storage.getSoundMuted();
-    level = await storage.getCategoryLevel(category);
-    dailyStreak = await storage.getDailyStreak();
+    unlockedStage = await storage.getMaxUnlockedStage();
+    currentStage = unlockedStage.clamp(1, 100);
+    extraWordsCount = await storage.getExtraWordsCount();
     isDarkTheme = await storage.getDarkTheme();
 
     final todayStr = _todayDateStr();
     final lastDaily = await storage.getDailyCompletedDate();
     isDailyCompletedToday = (lastDaily == todayStr);
+
+    // Load initial puzzle for current stage
+    await loadStage(currentStage);
 
     notifyListeners();
   }
@@ -90,30 +103,38 @@ class GameProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> newPuzzle({String? cat, String? diff, bool dailyMode = false}) async {
-    category = cat ?? category;
-    difficulty = diff ?? difficulty;
+  void addCoins(int amount) {
+    coins += amount;
+    storage.setCoins(coins);
+    sound.playWordFound();
+    notifyListeners();
+  }
+
+  /// Load a specific stage directly (1 to 100)
+  Future<void> loadStage(int stageNumber, {bool dailyMode = false}) async {
     daily = dailyMode;
-
-    if (!dailyMode) {
-      level = await storage.getCategoryLevel(category);
-    } else {
-      level = 1;
-    }
-
     if (dailyMode) {
+      currentStage = 1;
+      level = 1;
+      category = 'Daily Challenge';
       puzzle = PuzzleGenerator.daily();
     } else {
+      currentStage = stageNumber.clamp(1, 100);
+      level = currentStage;
+      final st = all100Stages[(currentStage - 1).clamp(0, all100Stages.length - 1)];
+      category = st.name;
       puzzle = PuzzleGenerator.generate(
         category: category,
         difficulty: difficulty,
-        level: level,
+        level: currentStage,
       );
     }
 
     foundWords.clear();
     selected.clear();
+    extraWordsFound.clear();
     lastFound = null;
+    lastFoundExtraWord = null;
     elapsedSeconds = 0;
     hintsUsedInPuzzle = 0;
     starsEarned = 0;
@@ -126,6 +147,25 @@ class GameProvider extends ChangeNotifier {
     });
 
     notifyListeners();
+  }
+
+  Future<void> newPuzzle({String? cat, String? diff, bool dailyMode = false}) async {
+    if (dailyMode) {
+      await loadStage(1, dailyMode: true);
+      return;
+    }
+
+    if (cat != null) {
+      final idx = all100Stages.indexWhere(
+        (s) => s.name.toLowerCase() == cat.toLowerCase(),
+      );
+      if (idx != -1) {
+        await loadStage(idx + 1);
+        return;
+      }
+    }
+
+    await loadStage(currentStage);
   }
 
   void selectCell(int idx) {
@@ -156,8 +196,10 @@ class GameProvider extends ChangeNotifier {
     if (p == null) return false;
     final sel = selected.toSet();
 
+    // 1. Check if selection matches a target word
     for (final w in p.words) {
       if (foundWords.contains(w.word)) continue;
+
       final wset = w.indices.toSet();
       if (wset.length == sel.length && wset.containsAll(sel)) {
         foundWords.add(w.word);
@@ -178,9 +220,44 @@ class GameProvider extends ChangeNotifier {
       }
     }
 
+    // 2. Check for Extra Words (valid word outside target list)
+    final wordSpelled = _getSpelledWord();
+    if (wordSpelled.length >= 3 && !foundWords.contains(wordSpelled) && !extraWordsFound.contains(wordSpelled)) {
+      final stageWords = getWordsForStage(category);
+      if (stageWords != null && stageWords.contains(wordSpelled)) {
+        extraWordsFound.add(wordSpelled);
+        extraWordsCount++;
+        storage.setExtraWordsCount(extraWordsCount);
+        lastFoundExtraWord = wordSpelled;
+
+        // Reward every 5 extra words
+        if (extraWordsCount % 5 == 0) {
+          coins += 25;
+          storage.setCoins(coins);
+        }
+
+        HapticFeedback.lightImpact();
+        sound.playHint();
+        selected.clear();
+        notifyListeners();
+        return true;
+      }
+    }
+
     selected.clear();
     notifyListeners();
     return false;
+  }
+
+  String _getSpelledWord() {
+    if (puzzle == null || selected.isEmpty) return '';
+    final buffer = StringBuffer();
+    for (final idx in selected) {
+      if (idx >= 0 && idx < puzzle!.grid.length) {
+        buffer.write(puzzle!.grid[idx]);
+      }
+    }
+    return buffer.toString().toUpperCase();
   }
 
   void _handleLevelVictory() async {
@@ -206,19 +283,39 @@ class GameProvider extends ChangeNotifier {
       coins += 25;
       await storage.setCoins(coins);
       await storage.setStars(category, level, starsEarned);
+
+      // Unlock next stage (1 to 100)
+      if (currentStage < 100) {
+        final nextStageNum = currentStage + 1;
+        if (nextStageNum > unlockedStage) {
+          unlockedStage = nextStageNum;
+          await storage.setMaxUnlockedStage(unlockedStage);
+        }
+      }
     }
 
     sound.playLevelWin();
     notifyListeners();
   }
 
-  Future<void> nextLevel() async {
-    if (!daily) {
-      level += 1;
-      await storage.setCategoryLevel(category, level);
+  /// Advances directly to the next stage (Stages 1 to 100)
+  Future<void> nextStage() async {
+    if (daily) {
+      await loadStage(1, dailyMode: true);
+      return;
     }
-    newPuzzle(cat: category, diff: difficulty, dailyMode: daily);
+
+    if (currentStage < 100) {
+      final nextStageNum = currentStage + 1;
+      if (nextStageNum > unlockedStage) {
+        unlockedStage = nextStageNum;
+        await storage.setMaxUnlockedStage(unlockedStage);
+      }
+      await loadStage(nextStageNum);
+    }
   }
+
+  Future<void> nextLevel() async => nextStage();
 
   Future<bool> hint() async {
     if (hints <= 0 && coins < 10) return false;
@@ -249,7 +346,7 @@ class GameProvider extends ChangeNotifier {
     HapticFeedback.heavyImpact();
 
     _hintTimer?.cancel();
-    _hintTimer = Timer(const Duration(seconds: 4), () {
+    _hintTimer = Timer(const Duration(seconds: 5), () {
       highlightedHintIndex = null;
       notifyListeners();
     });
