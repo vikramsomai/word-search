@@ -15,6 +15,7 @@ class _SplashScreenState extends State<SplashScreen>
   late Animation<double> _scale;
   late Animation<double> _opacity;
   late Animation<double> _titleOpacity;
+  late Animation<double> _progress;
 
   @override
   void initState() {
@@ -22,30 +23,53 @@ class _SplashScreenState extends State<SplashScreen>
 
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1600),
+      duration: const Duration(milliseconds: 2200),
     );
 
-    _scale = Tween<double>(begin: 0.4, end: 1.0).animate(
-      CurvedAnimation(parent: _ctrl, curve: const Interval(0.0, 0.6, curve: Curves.elasticOut)),
+    _scale = Tween<double>(begin: 0.3, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _ctrl,
+        curve: const Interval(0.0, 0.55, curve: Curves.elasticOut),
+      ),
     );
+
     _opacity = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _ctrl, curve: const Interval(0.0, 0.4, curve: Curves.easeIn)),
+      CurvedAnimation(
+        parent: _ctrl,
+        curve: const Interval(0.0, 0.35, curve: Curves.easeIn),
+      ),
     );
+
     _titleOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _ctrl, curve: const Interval(0.5, 0.9, curve: Curves.easeIn)),
+      CurvedAnimation(
+        parent: _ctrl,
+        curve: const Interval(0.40, 0.75, curve: Curves.easeIn),
+      ),
+    );
+
+    _progress = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _ctrl,
+        curve: const Interval(0.30, 0.95, curve: Curves.easeInOutCubic),
+      ),
     );
 
     _ctrl.forward();
 
-    Future.delayed(const Duration(milliseconds: 2400), () {
-      if (mounted) {
-        Navigator.of(context).pushReplacement(
-          PageRouteBuilder(
-            pageBuilder: (c, a, b) => const HomeScreen(),
-            transitionsBuilder: (c, a, b, child) => FadeTransition(opacity: a, child: child),
-            transitionDuration: const Duration(milliseconds: 500),
-          ),
-        );
+    _ctrl.addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted) {
+        Future.delayed(const Duration(milliseconds: 250), () {
+          if (mounted) {
+            Navigator.of(context).pushReplacement(
+              PageRouteBuilder(
+                pageBuilder: (c, a, b) => const HomeScreen(),
+                transitionsBuilder: (c, a, b, child) =>
+                    FadeTransition(opacity: a, child: child),
+                transitionDuration: const Duration(milliseconds: 550),
+              ),
+            );
+          }
+        });
       }
     });
   }
@@ -60,46 +84,69 @@ class _SplashScreenState extends State<SplashScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
+        width: double.infinity,
+        height: double.infinity,
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors: [Color(0xFF1E3A8A), Color(0xFF3B82F6), Color(0xFF60A5FA)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFF0F172A),
+              Color(0xFF1E3A8A),
+              Color(0xFF2563EB),
+            ],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
           ),
         ),
-        child: Center(
+        child: SafeArea(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Animated Icon
+              const Spacer(flex: 3),
+
+              // Animated App Icon with Glowing Halo
               FadeTransition(
                 opacity: _opacity,
                 child: ScaleTransition(
                   scale: _scale,
                   child: Container(
-                    width: 130,
-                    height: 130,
+                    width: 150,
+                    height: 150,
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(32),
+                      borderRadius: BorderRadius.circular(36),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.3),
-                          blurRadius: 30,
-                          offset: const Offset(0, 12),
+                          color: const Color(0xFF38BDF8).withOpacity(0.45),
+                          blurRadius: 36,
+                          spreadRadius: 4,
+                          offset: const Offset(0, 8),
+                        ),
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.5),
+                          blurRadius: 28,
+                          offset: const Offset(0, 16),
                         ),
                       ],
                     ),
-                    child: const Center(
-                      child: Text('🔤', style: TextStyle(fontSize: 70)),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(36),
+                      child: Image.asset(
+                        'assets/icons/app_icon.png',
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) => Container(
+                          color: const Color(0xFF1E3A8A),
+                          child: const Center(
+                            child: Text('🔤', style: TextStyle(fontSize: 64)),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
 
-              const SizedBox(height: 28),
+              const SizedBox(height: 32),
 
-              // Title
+              // Title & Subtitle
               FadeTransition(
                 opacity: _titleOpacity,
                 child: Column(
@@ -107,96 +154,114 @@ class _SplashScreenState extends State<SplashScreen>
                     Text(
                       'WORD SEARCH',
                       style: GoogleFonts.fredoka(
-                        fontSize: 36,
+                        fontSize: 38,
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
                         letterSpacing: 3,
                         shadows: [
                           Shadow(
-                            color: Colors.black.withOpacity(0.2),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
+                            color: Colors.black.withOpacity(0.4),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                          Shadow(
+                            color: const Color(0xFF38BDF8).withOpacity(0.6),
+                            blurRadius: 24,
+                            offset: const Offset(0, 0),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Find the hidden words!',
-                      style: GoogleFonts.nunito(
-                        fontSize: 15,
-                        color: Colors.white.withOpacity(0.85),
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.5,
-                      ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Text('✨ ', style: TextStyle(fontSize: 16)),
+                        Text(
+                          '100 PUZZLE ADVENTURES',
+                          style: GoogleFonts.fredoka(
+                            fontSize: 14,
+                            color: const Color(0xFFFDE047),
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 2,
+                          ),
+                        ),
+                        const Text(' ✨', style: TextStyle(fontSize: 16)),
+                      ],
                     ),
                   ],
                 ),
               ),
 
-              const SizedBox(height: 60),
+              const Spacer(flex: 3),
 
-              // Loading dots
+              // Animated Loading Bar & Status
               FadeTransition(
                 opacity: _titleOpacity,
-                child: const _LoadingDots(),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 56),
+                  child: AnimatedBuilder(
+                    animation: _progress,
+                    builder: (context, _) {
+                      final val = _progress.value;
+                      final percent = (val * 100).toInt();
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Loading Bar Track
+                          Container(
+                            height: 10,
+                            width: double.infinity,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.18),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: FractionallySizedBox(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: val.clamp(0.01, 1.0),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      Color(0xFFFFB300),
+                                      Color(0xFF00E676),
+                                      Color(0xFF00E5FF),
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(10),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: const Color(0xFF00E5FF).withOpacity(0.6),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            val < 0.95 ? 'Loading stages... $percent%' : 'Ready!',
+                            style: GoogleFonts.fredoka(
+                              fontSize: 13,
+                              color: Colors.white.withOpacity(0.85),
+                              fontWeight: FontWeight.w500,
+                              letterSpacing: 1,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
               ),
+
+              const Spacer(flex: 1),
             ],
           ),
         ),
       ),
-    );
-  }
-}
-
-class _LoadingDots extends StatefulWidget {
-  const _LoadingDots();
-
-  @override
-  State<_LoadingDots> createState() => _LoadingDotsState();
-}
-
-class _LoadingDotsState extends State<_LoadingDots>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    )..repeat();
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _ctrl,
-      builder: (ctx, _) {
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: List.generate(3, (i) {
-            final phase = (_ctrl.value - i * 0.2).clamp(0.0, 1.0);
-            final size = 8.0 + 4.0 * (phase < 0.5 ? phase * 2 : (1 - phase) * 2);
-            return Container(
-              margin: const EdgeInsets.symmetric(horizontal: 4),
-              width: size,
-              height: size,
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.7 + 0.3 * (phase < 0.5 ? phase * 2 : (1 - phase) * 2)),
-                shape: BoxShape.circle,
-              ),
-            );
-          }),
-        );
-      },
     );
   }
 }

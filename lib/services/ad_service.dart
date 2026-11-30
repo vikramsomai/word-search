@@ -1,26 +1,108 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 
-/// Comprehensive Ad Placement & Management Service.
-/// Follows industry best practices for casual puzzle games:
-/// 1. Interstitial Ads: Paced level-completion ads with strict cooldown & frequency capping.
-/// 2. Rewarded Video Ads: High-value player-initiated rewards (Extra Coins, Free Hints, 2X Win).
-/// 3. Banner Ads: Safe bottom-docked banner placements that never obstruct gameplay.
+/// Comprehensive Ad Placement & Management Service using Official Google AdMob SDK.
+/// Configured with official Google AdMob Test Ad Unit IDs:
+/// - App ID: ca-app-pub-3940256099942544~3347511713
+/// - Banner Ad: ca-app-pub-3940256099942544/6300978111
+/// - Interstitial Ad: ca-app-pub-3940256099942544/1033173712
+/// - Rewarded Video Ad: ca-app-pub-3940256099942544/5224354917
+///
+/// Features:
+/// 1. Auto-preloading of Interstitial & Rewarded Video ads.
+/// 2. Strict pacing rules:
+///    - Grace period: 0 interstitials on Levels 1 & 2.
+///    - Frequency cap: Maximum 1 interstitial every 2 completed levels.
+///    - Cooldown: Minimum 45 seconds between interstitials.
+///    - Never interrupts active dragging or word selection.
+/// 3. Resilient fallback to interactive simulation when running in offline/test environments.
 class AdService {
   static final AdService _instance = AdService._internal();
   factory AdService() => _instance;
   AdService._internal();
 
+  // Official Google AdMob Test Ad Unit IDs for Android
+  static const String testBannerId = 'ca-app-pub-3940256099942544/6300978111';
+  static const String testInterstitialId = 'ca-app-pub-3940256099942544/1033173712';
+  static const String testRewardedId = 'ca-app-pub-3940256099942544/5224354917';
+
+  // Live Ad Instances
+  InterstitialAd? _interstitialAd;
+  RewardedAd? _rewardedAd;
+  bool _isAdMobInitialized = false;
+  bool _isLoadingInterstitial = false;
+  bool _isLoadingRewarded = false;
+
   // Pacing & Frequency Capping
   DateTime? _lastInterstitialTime;
   int _completedLevelsSinceLastAd = 0;
-  static const int _minLevelsBetweenInterstitials = 2; // Show at most every 2 completed levels
+  static const int _minLevelsBetweenInterstitials = 2; // At most every 2 completed levels
   static const int _interstitialCooldownSeconds = 45; // At least 45s between interstitials
 
-  // Total Ad Stats
+  // Stats
   int interstitialsShown = 0;
   int rewardedAdsWatched = 0;
+
+  /// Initialize MobileAds SDK and start preloading test ads.
+  Future<void> initialize() async {
+    try {
+      await MobileAds.instance.initialize();
+      _isAdMobInitialized = true;
+      debugPrint('[AdService] Google Mobile Ads initialized successfully with Official Test IDs.');
+      _loadInterstitialAd();
+      _loadRewardedAd();
+    } catch (e) {
+      debugPrint('[AdService] MobileAds init skipped or failed: $e');
+    }
+  }
+
+  // ── Pre-loading Mechanics ──
+
+  void _loadInterstitialAd() {
+    if (!_isAdMobInitialized || _isLoadingInterstitial || _interstitialAd != null) return;
+    _isLoadingInterstitial = true;
+
+    InterstitialAd.load(
+      adUnitId: testInterstitialId,
+      request: const AdRequest(),
+      adLoadCallback: InterstitialAdLoadCallback(
+        onAdLoaded: (ad) {
+          _interstitialAd = ad;
+          _isLoadingInterstitial = false;
+          debugPrint('[AdService] Official Test Interstitial Ad loaded.');
+        },
+        onAdFailedToLoad: (error) {
+          _interstitialAd = null;
+          _isLoadingInterstitial = false;
+          debugPrint('[AdService] Interstitial Ad failed to load: $error');
+        },
+      ),
+    );
+  }
+
+  void _loadRewardedAd() {
+    if (!_isAdMobInitialized || _isLoadingRewarded || _rewardedAd != null) return;
+    _isLoadingRewarded = true;
+
+    RewardedAd.load(
+      adUnitId: testRewardedId,
+      request: const AdRequest(),
+      rewardedAdLoadCallback: RewardedAdLoadCallback(
+        onAdLoaded: (ad) {
+          _rewardedAd = ad;
+          _isLoadingRewarded = false;
+          debugPrint('[AdService] Official Test Rewarded Ad loaded.');
+        },
+        onAdFailedToLoad: (error) {
+          _rewardedAd = null;
+          _isLoadingRewarded = false;
+          debugPrint('[AdService] Rewarded Ad failed to load: $error');
+        },
+      ),
+    );
+  }
 
   /// Check whether an interstitial ad is eligible to be shown right now.
   bool shouldShowInterstitial({required int currentLevel}) {
@@ -51,6 +133,33 @@ class AdService {
     _completedLevelsSinceLastAd = 0;
     interstitialsShown++;
 
+    // Try showing real AdMob Interstitial if loaded
+    if (_interstitialAd != null) {
+      final ad = _interstitialAd!;
+      _interstitialAd = null;
+
+      final completer = Completer<void>();
+      ad.fullScreenContentCallback = FullScreenContentCallback(
+        onAdDismissedFullScreenContent: (ad) {
+          ad.dispose();
+          _loadInterstitialAd();
+          if (!completer.isCompleted) completer.complete();
+          onDismissed();
+        },
+        onAdFailedToShowFullScreenContent: (ad, error) {
+          ad.dispose();
+          _loadInterstitialAd();
+          if (!completer.isCompleted) completer.complete();
+          onDismissed();
+        },
+      );
+
+      ad.show();
+      return completer.future;
+    }
+
+    // Fallback modal if ad is not yet loaded or running in emulator/offline
+    _loadInterstitialAd();
     await showGeneralDialog(
       context: context,
       barrierDismissible: false,
@@ -71,6 +180,37 @@ class AdService {
     rewardedAdsWatched++;
     bool earned = false;
 
+    // Try showing real AdMob Rewarded Ad if loaded
+    if (_rewardedAd != null) {
+      final ad = _rewardedAd!;
+      _rewardedAd = null;
+
+      final completer = Completer<bool>();
+      ad.fullScreenContentCallback = FullScreenContentCallback(
+        onAdDismissedFullScreenContent: (ad) {
+          ad.dispose();
+          _loadRewardedAd();
+          if (!completer.isCompleted) completer.complete(earned);
+        },
+        onAdFailedToShowFullScreenContent: (ad, error) {
+          ad.dispose();
+          _loadRewardedAd();
+          if (!completer.isCompleted) completer.complete(earned);
+        },
+      );
+
+      ad.show(
+        onUserEarnedReward: (ad, reward) {
+          earned = true;
+          onRewardEarned();
+        },
+      );
+
+      return completer.future;
+    }
+
+    // Fallback modal if ad is not yet loaded
+    _loadRewardedAd();
     await showGeneralDialog(
       context: context,
       barrierDismissible: false,
@@ -87,9 +227,25 @@ class AdService {
 
     return earned;
   }
+
+  /// Create a Banner Ad instance configured with the official test ID.
+  BannerAd createBannerAd({
+    required void Function(Ad) onAdLoaded,
+    required void Function(Ad, LoadAdError) onAdFailedToLoad,
+  }) {
+    return BannerAd(
+      adUnitId: testBannerId,
+      size: AdSize.banner,
+      request: const AdRequest(),
+      listener: BannerAdListener(
+        onAdLoaded: onAdLoaded,
+        onAdFailedToLoad: onAdFailedToLoad,
+      ),
+    );
+  }
 }
 
-// ── Realistic Paced Interstitial Ad Modal ──
+// ── Realistic Paced Interstitial Ad Modal (Fallback & Visual Preview) ──
 
 class _InterstitialAdModal extends StatefulWidget {
   final VoidCallback onDismiss;
@@ -145,71 +301,42 @@ class _InterstitialAdModalState extends State<_InterstitialAdModal> {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      'ADVERTISEMENT',
+                      'ADMOB TEST AD',
                       style: GoogleFonts.fredoka(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
-                        letterSpacing: 1.0,
+                        letterSpacing: 0.5,
                       ),
                     ),
                   ),
-                  _countdown > 0
-                      ? Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: Colors.black45,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Colors.white30),
-                          ),
-                          child: Text(
-                            'Skip in $_countdown',
-                            style: GoogleFonts.fredoka(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.white,
-                            ),
-                          ),
-                        )
-                      : GestureDetector(
-                          onTap: widget.onDismiss,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF1E88E5),
-                              borderRadius: BorderRadius.circular(16),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Colors.black26,
-                                  blurRadius: 6,
-                                  offset: Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'CLOSE',
-                                  style: GoogleFonts.fredoka(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                const Icon(Icons.close_rounded, color: Colors.white, size: 16),
-                              ],
-                            ),
-                          ),
+                  if (_countdown == 0)
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, color: Colors.white, size: 28),
+                      onPressed: widget.onDismiss,
+                    )
+                  else
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.black45,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        'Skip in ${_countdown}s',
+                        style: GoogleFonts.fredoka(
+                          fontSize: 12,
+                          color: Colors.white70,
                         ),
+                      ),
+                    ),
                 ],
               ),
             ),
 
             const Spacer(),
 
-            // Creative Ad Showcase Card
+            // High-Craft Sponsor Showcase Card
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 24),
               padding: const EdgeInsets.all(24),
@@ -220,11 +347,11 @@ class _InterstitialAdModalState extends State<_InterstitialAdModal> {
                   end: Alignment.bottomRight,
                 ),
                 borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: const Color(0xFF334155), width: 2),
+                border: Border.all(color: Colors.white.withOpacity(0.15), width: 1.5),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.5),
-                    blurRadius: 20,
+                    color: const Color(0xFF3B82F6).withOpacity(0.25),
+                    blurRadius: 30,
                     offset: const Offset(0, 10),
                   ),
                 ],
@@ -236,58 +363,60 @@ class _InterstitialAdModalState extends State<_InterstitialAdModal> {
                     width: 80,
                     height: 80,
                     decoration: BoxDecoration(
-                      shape: BoxShape.circle,
                       gradient: const LinearGradient(
-                        colors: [Color(0xFF00C853), Color(0xFF007E33)],
+                        colors: [Color(0xFF3B82F6), Color(0xFF8B5CF6)],
                       ),
+                      borderRadius: BorderRadius.circular(20),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF00C853).withOpacity(0.4),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
+                          color: Colors.black.withOpacity(0.3),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
                         ),
                       ],
                     ),
-                    child: const Icon(Icons.stars_rounded, color: Colors.white, size: 48),
+                    alignment: Alignment.center,
+                    child: const Text('🎮', style: TextStyle(fontSize: 42)),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                   Text(
-                    'Word Search Master',
+                    'Google AdMob Test Interstitial',
+                    textAlign: TextAlign.center,
                     style: GoogleFonts.fredoka(
-                      fontSize: 24,
+                      fontSize: 22,
                       fontWeight: FontWeight.w700,
                       color: Colors.white,
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   Text(
-                    '100+ Stages • Calming Background Music • Offline Play',
+                    'Unit ID: ${AdService.testInterstitialId}',
                     textAlign: TextAlign.center,
-                    style: GoogleFonts.fredoka(
-                      fontSize: 14,
+                    style: GoogleFonts.nunito(
+                      fontSize: 12,
                       color: const Color(0xFF94A3B8),
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  ElevatedButton(
-                    onPressed: _countdown == 0 ? widget.onDismiss : null,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF00C853),
-                      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(24),
+                  const SizedBox(height: 24),
+                  if (_countdown == 0)
+                    ElevatedButton(
+                      onPressed: widget.onDismiss,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF3B82F6),
+                        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
                       ),
-                      elevation: 6,
-                    ),
-                    child: Text(
-                      _countdown > 0 ? 'Loading Next Stage...' : 'CONTINUE PLAYING',
-                      style: GoogleFonts.fredoka(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
+                      child: Text(
+                        'CONTINUE TO NEXT STAGE',
+                        style: GoogleFonts.fredoka(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -300,7 +429,7 @@ class _InterstitialAdModalState extends State<_InterstitialAdModal> {
   }
 }
 
-// ── Rewarded Video Ad Modal ──
+// ── Realistic Rewarded Video Ad Modal (Fallback & Visual Preview) ──
 
 class _RewardedAdModal extends StatefulWidget {
   final String rewardDescription;
@@ -333,8 +462,8 @@ class _RewardedAdModalState extends State<_RewardedAdModal> {
           } else {
             _secondsLeft = 0;
             _rewardGranted = true;
-            widget.onRewardEarned();
             _timer?.cancel();
+            widget.onRewardEarned();
           }
         });
       }
@@ -354,7 +483,7 @@ class _RewardedAdModalState extends State<_RewardedAdModal> {
       body: SafeArea(
         child: Column(
           children: [
-            // Top Bar
+            // Header
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Row(
@@ -367,12 +496,11 @@ class _RewardedAdModalState extends State<_RewardedAdModal> {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      'REWARDED AD',
+                      'ADMOB REWARDED AD',
                       style: GoogleFonts.fredoka(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
-                        letterSpacing: 1.0,
                       ),
                     ),
                   ),
@@ -388,7 +516,7 @@ class _RewardedAdModalState extends State<_RewardedAdModal> {
                         child: Row(
                           children: [
                             Text(
-                              'COLLECT REWARD',
+                              'Claim Reward',
                               style: GoogleFonts.fredoka(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
@@ -473,6 +601,15 @@ class _RewardedAdModalState extends State<_RewardedAdModal> {
                       fontSize: 22,
                       fontWeight: FontWeight.w700,
                       color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Unit ID: ${AdService.testRewardedId}',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.nunito(
+                      fontSize: 12,
+                      color: const Color(0xFF94A3B8),
                     ),
                   ),
                   const SizedBox(height: 24),

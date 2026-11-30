@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'data/stages_data.dart';
 import 'providers/game_provider.dart';
 import 'screens/splash_screen.dart';
+import 'services/ad_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,6 +18,7 @@ void main() async {
   final g = GameProvider();
   await g.load();
   await loadStageWordsAsset();
+  await AdService().initialize();
   runApp(ChangeNotifierProvider.value(value: g, child: const MyApp()));
 }
 
