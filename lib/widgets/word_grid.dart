@@ -23,6 +23,9 @@ class _WordGridState extends State<WordGrid> with TickerProviderStateMixin {
   late AnimationController _burstCtrl;
   final List<GridParticle> _particles = [];
 
+  // Quick horizontal shake when a dragged selection doesn't match any word
+  late AnimationController _shakeCtrl;
+
   static const List<List<int>> _octants = [
     [0, 1],   // 0: East
     [1, 1],   // 1: South-East
@@ -48,13 +51,26 @@ class _WordGridState extends State<WordGrid> with TickerProviderStateMixin {
     )..addListener(() {
         if (mounted) setState(() {});
       });
+
+    _shakeCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 400),
+    );
   }
 
   @override
   void dispose() {
     _pulseCtrl.dispose();
     _burstCtrl.dispose();
+    _shakeCtrl.dispose();
     super.dispose();
+  }
+
+  /// Decaying horizontal oscillation for the invalid-selection shake.
+  double get _shakeOffset {
+    final t = _shakeCtrl.value;
+    if (t <= 0.0 || t >= 1.0) return 0.0;
+    return sin(t * pi * 6) * (1.0 - t) * 10.0;
   }
 
   void _onPointerDown(PointerDownEvent d, double cellSize, int size) {
@@ -140,10 +156,13 @@ class _WordGridState extends State<WordGrid> with TickerProviderStateMixin {
   }
 
   void _onPointerUp(PointerUpEvent d, double cellSize) {
+    final hadMultiSelection = widget.game.selected.length > 1;
     final solved = widget.game.checkSelection();
 
     if (solved && _startRow != null && _startCol != null && _endRow != null && _endCol != null) {
       _spawnSolveBurst(cellSize);
+    } else if (!solved && hadMultiSelection) {
+      _shakeCtrl.forward(from: 0.0);
     }
 
     _startRow = null;
@@ -153,9 +172,22 @@ class _WordGridState extends State<WordGrid> with TickerProviderStateMixin {
     setState(() {});
   }
 
+  // Cell indices of the most recently solved word, for the staggered
+  // letter-by-letter pop wave (see GridPainter).
+  List<int> _justSolvedIndices = const [];
+
   void _spawnSolveBurst(double cellSize) {
     _particles.clear();
     final rng = Random();
+
+    final size = widget.game.puzzle!.size;
+    final dRow = (_endRow! - _startRow!).sign;
+    final dCol = (_endCol! - _startCol!).sign;
+    final steps = max((_endRow! - _startRow!).abs(), (_endCol! - _startCol!).abs());
+    _justSolvedIndices = [
+      for (int i = 0; i <= steps; i++)
+        (_startRow! + dRow * i) * size + (_startCol! + dCol * i),
+    ];
 
     final x1 = (_startCol! + 0.5) * cellSize;
     final y1 = (_startRow! + 0.5) * cellSize;
@@ -213,7 +245,13 @@ class _WordGridState extends State<WordGrid> with TickerProviderStateMixin {
         final cellSize = gridAreaSize / size;
 
         return Center(
-          child: Container(
+          child: AnimatedBuilder(
+            animation: _shakeCtrl,
+            builder: (context, child) => Transform.translate(
+              offset: Offset(_shakeOffset, 0),
+              child: child,
+            ),
+            child: Container(
             width: boardSize,
             height: boardSize,
             decoration: BoxDecoration(
@@ -253,11 +291,13 @@ class _WordGridState extends State<WordGrid> with TickerProviderStateMixin {
                       cellSize: cellSize,
                       pulseProgress: _pulseCtrl.value,
                       burstProgress: _burstCtrl.value,
+                      justSolvedIndices: _justSolvedIndices,
                       particles: _particles,
                     ),
                   );
                 },
               ),
+            ),
             ),
           ),
         );
@@ -292,6 +332,7 @@ class GridPainter extends CustomPainter {
   final double cellSize;
   final double pulseProgress;
   final double burstProgress;
+  final List<int> justSolvedIndices;
   final List<GridParticle> particles;
 
   // Set of all cell indices covered by found words
@@ -308,6 +349,7 @@ class GridPainter extends CustomPainter {
     required this.cellSize,
     required this.pulseProgress,
     required this.burstProgress,
+    required this.justSolvedIndices,
     required this.particles,
   }) {
     _solvedCells = <int>{};
@@ -332,10 +374,12 @@ class GridPainter extends CustomPainter {
           : const Color(0xFFF1F5F9)
       ..style = PaintingStyle.fill;
 
+    // Softened, low-contrast border so tiles read as a quiet background
+    // texture and the letters are what the eye lands on.
     final tileBorderPaint = Paint()
       ..color = isDark
-          ? const Color(0xFF2A3D63).withOpacity(0.50)
-          : const Color(0xFFE2E8F0)
+          ? const Color(0xFF2A3D63).withOpacity(0.28)
+          : const Color(0xFFE2E8F0).withOpacity(0.55)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
 
@@ -348,7 +392,7 @@ class GridPainter extends CustomPainter {
           cellSize - tilePadding * 2,
           cellSize - tilePadding * 2,
         );
-        final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(8));
+        final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(10));
         canvas.drawRRect(rrect, tilePaint);
         canvas.drawRRect(rrect, tileBorderPaint);
       }
@@ -468,7 +512,20 @@ class GridPainter extends CustomPainter {
 
         // Active selected letter micro-bounce
         final double bounceScale = isSelected ? (1.0 + 0.08 * pulseProgress) : 1.0;
-        final double fontSize = cellSize * (isHighlighted ? 0.60 : 0.55) * bounceScale;
+
+        // Staggered pop wave across the just-solved word's letters, timed
+        // off the same controller driving the particle burst.
+        double popScale = 1.0;
+        if (burstProgress > 0.0 && burstProgress < 1.0) {
+          final wordPos = justSolvedIndices.indexOf(idx);
+          if (wordPos != -1) {
+            final stagger = (wordPos * 0.08).clamp(0.0, 0.6);
+            final localT = ((burstProgress - stagger) / (1.0 - stagger)).clamp(0.0, 1.0);
+            popScale = 1.0 + 0.45 * sin(localT * pi);
+          }
+        }
+
+        final double fontSize = cellSize * (isHighlighted ? 0.60 : 0.55) * bounceScale * popScale;
 
         tp.text = TextSpan(
           text: letter,

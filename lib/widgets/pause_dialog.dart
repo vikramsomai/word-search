@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../providers/game_provider.dart';
@@ -24,18 +25,29 @@ class PauseDialog extends StatefulWidget {
     VoidCallback? onContinue,
     VoidCallback? onExit,
     VoidCallback? onRestart,
-  }) {
-    return showDialog(
-      context: context,
-      barrierDismissible: true,
-      barrierColor: Colors.black.withOpacity(0.65),
-      builder: (ctx) => PauseDialog(
-        title: title,
-        onContinue: onContinue ?? () => Navigator.of(ctx).pop(),
-        onExit: onExit,
-        onRestart: onRestart,
-      ),
-    );
+  }) async {
+    // Stop the puzzle clock while paused so time spent in this dialog
+    // doesn't count against the player's star rating.
+    GameProvider? game;
+    try {
+      game = context.read<GameProvider>();
+    } catch (_) {}
+    game?.pauseTimer();
+    try {
+      await showDialog(
+        context: context,
+        barrierDismissible: true,
+        barrierColor: Colors.black.withOpacity(0.65),
+        builder: (ctx) => PauseDialog(
+          title: title,
+          onContinue: onContinue ?? () => Navigator.of(ctx).pop(),
+          onExit: onExit,
+          onRestart: onRestart,
+        ),
+      );
+    } finally {
+      game?.resumeTimer();
+    }
   }
 
   @override
@@ -51,7 +63,9 @@ class _PauseDialogState extends State<PauseDialog> {
   void initState() {
     super.initState();
     try {
-      _darkTheme = context.read<GameProvider>().isDarkTheme;
+      final g = context.read<GameProvider>();
+      _darkTheme = g.isDarkTheme;
+      _vibration = g.hapticsEnabled;
     } catch (_) {}
   }
 
@@ -70,11 +84,11 @@ class _PauseDialogState extends State<PauseDialog> {
             margin: const EdgeInsets.only(top: 24),
             padding: const EdgeInsets.fromLTRB(24, 48, 24, 28),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: _darkTheme ? const Color(0xFF1E293B) : Colors.white,
               borderRadius: BorderRadius.circular(28),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.35),
+                  color: Colors.black.withOpacity(_darkTheme ? 0.5 : 0.35),
                   blurRadius: 20,
                   offset: const Offset(0, 10),
                 ),
@@ -91,6 +105,7 @@ class _PauseDialogState extends State<PauseDialog> {
                       icon: Icons.music_note_rounded,
                       label: 'Music',
                       isActive: !_sound.isMusicMuted,
+                      isDark: _darkTheme,
                       onTap: () {
                         setState(() {
                           _sound.toggleMusic();
@@ -102,9 +117,14 @@ class _PauseDialogState extends State<PauseDialog> {
                       icon: Icons.volume_up_rounded,
                       label: 'Sound',
                       isActive: !_sound.isMuted,
+                      isDark: _darkTheme,
                       onTap: () {
                         setState(() {
-                          _sound.toggleMute();
+                          try {
+                            context.read<GameProvider>().toggleSound();
+                          } catch (_) {
+                            _sound.toggleMute();
+                          }
                         });
                         if (!_sound.isMuted) _sound.playButtonTap();
                       },
@@ -113,11 +133,16 @@ class _PauseDialogState extends State<PauseDialog> {
                       icon: Icons.vibration_rounded,
                       label: 'Vibration',
                       isActive: _vibration,
+                      isDark: _darkTheme,
                       onTap: () {
                         setState(() {
                           _vibration = !_vibration;
+                          try {
+                            context.read<GameProvider>().toggleHaptics();
+                          } catch (_) {}
                         });
                         _sound.playButtonTap();
+                        if (_vibration) HapticFeedback.selectionClick();
                       },
                     ),
                   ],
@@ -128,7 +153,7 @@ class _PauseDialogState extends State<PauseDialog> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE2E8F0),
+                    color: _darkTheme ? const Color(0xFF0F172A) : const Color(0xFFE2E8F0),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(
@@ -139,7 +164,7 @@ class _PauseDialogState extends State<PauseDialog> {
                         style: GoogleFonts.fredoka(
                           fontSize: 20,
                           fontWeight: FontWeight.w600,
-                          color: const Color(0xFF1E293B),
+                          color: _darkTheme ? Colors.white : const Color(0xFF1E293B),
                         ),
                       ),
                       Row(
@@ -307,12 +332,14 @@ class _RoundToggle extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool isActive;
+  final bool isDark;
   final VoidCallback onTap;
 
   const _RoundToggle({
     required this.icon,
     required this.label,
     required this.isActive,
+    required this.isDark,
     required this.onTap,
   });
 
@@ -345,7 +372,7 @@ class _RoundToggle extends StatelessWidget {
             style: GoogleFonts.fredoka(
               fontSize: 15,
               fontWeight: FontWeight.w600,
-              color: const Color(0xFF1E293B),
+              color: isDark ? Colors.white : const Color(0xFF1E293B),
             ),
           ),
         ],

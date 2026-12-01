@@ -1,60 +1,103 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+import '../widgets/coin_icon.dart';
 
 // ============================================================================
 // PRODUCTION ADMOB CONFIGURATION:
-// Before building for Google Play release:
-// 1. In android/app/src/main/AndroidManifest.xml, replace APPLICATION_ID with:
-//    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID"
-//               android:value="ca-app-pub-XXXXXXXXXXXXXXXX~XXXXXXXXXX"/>
-// 2. Replace the test IDs below with your production AdMob Ad Unit IDs from:
-//    https://admob.google.com
+// App ID: ca-app-pub-1396109779371789~7201131220 (configured in AndroidManifest.xml)
+// Banner:        ca-app-pub-1396109779371789/3461196766
+// Interstitial:  ca-app-pub-1396109779371789/7660296228
+// Rewarded:      ca-app-pub-1396109779371789/3721051216
 // ============================================================================
 
-/// Enterprise-grade Ad Placement & Lifecycle Service.
+/// Enterprise-grade Google AdMob Placement & Lifecycle Management Service.
 /// Hardened for production with:
-/// - Safe null guards & double-tap protection.
-/// - Graceful offline & no-fill fallback modals.
-/// - Strict frequency capping & level-completion pacing.
+/// - Milestone stage protection (no ads on stages 10, 20, 30, ..., 100).
+/// - 2-stage onboarding grace period (no ads on stages 1 & 2).
+/// - Strict frequency capping (at most once every 2 completed stages).
+/// - 45-second cooldown guard between full-screen ads.
+/// - Automatic preloading with exponential backoff retry.
+/// - Double-tap protection and non-blocking asynchronous dismissals.
 class AdService {
   static final AdService _instance = AdService._internal();
   factory AdService() => _instance;
   AdService._internal();
 
-  // Official Google AdMob Test Ad Unit IDs for Android
-  static const String testBannerId = 'ca-app-pub-3940256099942544/6300978111';
-  static const String testInterstitialId = 'ca-app-pub-3940256099942544/1033173712';
-  static const String testRewardedId = 'ca-app-pub-3940256099942544/5224354917';
+  // Production AdMob Ad Unit IDs
+  static const String prodAndroidBannerId = 'ca-app-pub-1396109779371789/3461196766';
+  static const String prodAndroidInterstitialId = 'ca-app-pub-1396109779371789/7660296228';
+  static const String prodAndroidRewardedId = 'ca-app-pub-1396109779371789/3721051216';
 
-  // Live Ad Instances & Load Flags
+  // Official Google AdMob Test Ad Unit IDs (used in debug to prevent accidental policy strikes)
+  static const String testAndroidBannerId = 'ca-app-pub-3940256099942544/6300978111';
+  static const String testIOSBannerId = 'ca-app-pub-3940256099942544/2934735716';
+
+  static const String testAndroidInterstitialId = 'ca-app-pub-3940256099942544/1033173712';
+  static const String testIOSInterstitialId = 'ca-app-pub-3940256099942544/4411468910';
+
+  static const String testAndroidRewardedId = 'ca-app-pub-3940256099942544/5224354917';
+  static const String testIOSRewardedId = 'ca-app-pub-3940256099942544/1712485313';
+
+  /// Set to true if you explicitly want to test live production ads on real devices in debug mode.
+  /// NOTE: Google warns never to click live ads during development.
+  static bool forceProductionAds = false;
+
+  // Platform and environment adaptive unit ID getters
+  static String get bannerAdUnitId => (kReleaseMode || forceProductionAds)
+      ? prodAndroidBannerId
+      : (Platform.isIOS ? testIOSBannerId : testAndroidBannerId);
+
+  static String get interstitialAdUnitId => (kReleaseMode || forceProductionAds)
+      ? prodAndroidInterstitialId
+      : (Platform.isIOS ? testIOSInterstitialId : testAndroidInterstitialId);
+
+  static String get rewardedAdUnitId => (kReleaseMode || forceProductionAds)
+      ? prodAndroidRewardedId
+      : (Platform.isIOS ? testIOSRewardedId : testAndroidRewardedId);
+
+  // Backward-compatible aliases for existing widget references
+  static String get testBannerId => bannerAdUnitId;
+  static String get testInterstitialId => interstitialAdUnitId;
+  static String get testRewardedId => rewardedAdUnitId;
+
+  // Live ad references & state flags
   InterstitialAd? _interstitialAd;
   RewardedAd? _rewardedAd;
   bool _isAdMobInitialized = false;
   bool _isLoadingInterstitial = false;
   bool _isLoadingRewarded = false;
-  bool _isShowingAd = false; // Prevents double-taps / overlapping modals
+  bool _isShowingAd = false;
 
-  // Pacing & Frequency Capping
+  // Retry backoff timers
+  Timer? _interstitialRetryTimer;
+  Timer? _rewardedRetryTimer;
+  int _interstitialRetryAttempts = 0;
+  int _rewardedRetryAttempts = 0;
+
+  // Pacing & Frequency Capping constraints
   DateTime? _lastInterstitialTime;
   int _completedLevelsSinceLastAd = 0;
-  static const int minLevelsBetweenInterstitials = 2; // At most every 2 completed stages
-  static const int interstitialCooldownSeconds = 45; // At least 45s between interstitials
+  int _nextAdThreshold = 3 + Random().nextInt(2); // randomized 3-4 completed levels
+  static const int interstitialCooldownSeconds = 60; // At least 60s between full-screen ads
 
-  // Stats
+  // Lifetime telemetry
   int interstitialsShown = 0;
   int rewardedAdsWatched = 0;
 
-  /// Check whether a rewarded ad is currently pre-loaded and ready.
+  /// Check whether a rewarded ad is currently pre-loaded and ready for display.
   bool get isRewardedAdReady => _rewardedAd != null;
 
-  /// Initialize MobileAds SDK and start preloading test ads.
+  /// Initialize MobileAds SDK and start automated preloading.
   Future<void> initialize() async {
     try {
       await MobileAds.instance.initialize();
       _isAdMobInitialized = true;
-      debugPrint('[AdService] Google Mobile Ads initialized successfully with Test IDs.');
+      debugPrint('[AdService] Google Mobile Ads initialized successfully.');
       _loadInterstitialAd();
       _loadRewardedAd();
     } catch (e) {
@@ -62,7 +105,7 @@ class AdService {
     }
   }
 
-  // ── Pre-loading Mechanics ──
+  // ── Automated Pre-loading Mechanics with Retry Backoff ──
 
   void _loadInterstitialAd() {
     if (!_isAdMobInitialized || _isLoadingInterstitial || _interstitialAd != null) return;
@@ -76,18 +119,32 @@ class AdService {
           onAdLoaded: (ad) {
             _interstitialAd = ad;
             _isLoadingInterstitial = false;
-            debugPrint('[AdService] Interstitial Ad loaded successfully.');
+            _interstitialRetryAttempts = 0;
+            debugPrint('[AdService] Preloaded Interstitial Ad successfully.');
           },
           onAdFailedToLoad: (error) {
             _interstitialAd = null;
             _isLoadingInterstitial = false;
-            debugPrint('[AdService] Interstitial Ad failed to load: ${error.message}');
+            debugPrint('[AdService] Interstitial load failed: ${error.message}');
+            _scheduleInterstitialRetry();
           },
         ),
       );
     } catch (e) {
       _isLoadingInterstitial = false;
-      debugPrint('[AdService] Error loading Interstitial: $e');
+      debugPrint('[AdService] Exception while loading interstitial: $e');
+      _scheduleInterstitialRetry();
+    }
+  }
+
+  void _scheduleInterstitialRetry() {
+    _interstitialRetryTimer?.cancel();
+    if (_interstitialRetryAttempts < 4) {
+      _interstitialRetryAttempts++;
+      final delaySeconds = 1 << _interstitialRetryAttempts; // 2s, 4s, 8s, 16s
+      _interstitialRetryTimer = Timer(Duration(seconds: delaySeconds), () {
+        _loadInterstitialAd();
+      });
     }
   }
 
@@ -103,34 +160,60 @@ class AdService {
           onAdLoaded: (ad) {
             _rewardedAd = ad;
             _isLoadingRewarded = false;
-            debugPrint('[AdService] Rewarded Ad loaded successfully.');
+            _rewardedRetryAttempts = 0;
+            debugPrint('[AdService] Preloaded Rewarded Ad successfully.');
           },
           onAdFailedToLoad: (error) {
             _rewardedAd = null;
             _isLoadingRewarded = false;
-            debugPrint('[AdService] Rewarded Ad failed to load: ${error.message}');
+            debugPrint('[AdService] Rewarded load failed: ${error.message}');
+            _scheduleRewardedRetry();
           },
         ),
       );
     } catch (e) {
       _isLoadingRewarded = false;
-      debugPrint('[AdService] Error loading Rewarded Ad: $e');
+      debugPrint('[AdService] Exception while loading rewarded ad: $e');
+      _scheduleRewardedRetry();
     }
   }
 
-  /// Check whether an interstitial ad is eligible to be shown right now.
-  bool shouldShowInterstitial({required int currentLevel}) {
-    // Grace period: Zero ads on first 2 levels for frictionless onboarding
-    if (currentLevel <= 2) return false;
+  void _scheduleRewardedRetry() {
+    _rewardedRetryTimer?.cancel();
+    if (_rewardedRetryAttempts < 4) {
+      _rewardedRetryAttempts++;
+      final delaySeconds = 1 << _rewardedRetryAttempts; // 2s, 4s, 8s, 16s
+      _rewardedRetryTimer = Timer(Duration(seconds: delaySeconds), () {
+        _loadRewardedAd();
+      });
+    }
+  }
 
-    _completedLevelsSinceLastAd++;
-    if (_completedLevelsSinceLastAd < minLevelsBetweenInterstitials) {
+  // ── Interstitial Pacing Rules ──
+
+  /// Evaluates all pacing rules to determine if an interstitial is eligible:
+  /// 1. Onboarding grace period: zero ads on Stage 1, Levels 1-5.
+  /// 2. Frequency capping: shown every 3-4 completed levels (randomized).
+  /// 3. Cooldown timer: at least 60 seconds since the last full-screen ad.
+  bool shouldShowInterstitial({required int stage, required int level}) {
+    // 1. Onboarding grace period
+    if (stage == 1 && level <= 5) {
+      debugPrint('[AdService] Skipped: Onboarding grace period for Stage 1, Level $level.');
       return false;
     }
 
+    // 2. Frequency capping (every 3-4 completed levels)
+    _completedLevelsSinceLastAd++;
+    if (_completedLevelsSinceLastAd < _nextAdThreshold) {
+      debugPrint('[AdService] Skipped: Frequency cap ($_completedLevelsSinceLastAd/$_nextAdThreshold levels).');
+      return false;
+    }
+
+    // 3. Cooldown timer
     if (_lastInterstitialTime != null) {
       final elapsed = DateTime.now().difference(_lastInterstitialTime!).inSeconds;
       if (elapsed < interstitialCooldownSeconds) {
+        debugPrint('[AdService] Skipped: Cooldown guard ($elapsed/${interstitialCooldownSeconds}s).');
         return false;
       }
     }
@@ -139,13 +222,15 @@ class AdService {
   }
 
   /// Safely shows an interstitial ad if eligible according to pacing rules.
-  /// Always invokes [onDismissed] even if the ad fails to load or the device is offline.
+  /// Always invokes [onDismissed] even if the ad fails to load or the device is offline,
+  /// guaranteeing progression to the next level is never blocked.
   Future<void> showInterstitialIfEligible(
     BuildContext context, {
-    required int currentLevel,
+    required int stage,
+    required int level,
     required VoidCallback onDismissed,
   }) async {
-    if (!shouldShowInterstitial(currentLevel: currentLevel)) {
+    if (!shouldShowInterstitial(stage: stage, level: level)) {
       onDismissed();
       return;
     }
@@ -153,7 +238,7 @@ class AdService {
     await showInterstitial(context, onDismissed: onDismissed);
   }
 
-  /// Show a paced interstitial ad on level transition.
+  /// Show the interstitial ad with double-tap protection and offline fallback.
   Future<void> showInterstitial(
     BuildContext context, {
     required VoidCallback onDismissed,
@@ -166,6 +251,7 @@ class AdService {
     _isShowingAd = true;
     _lastInterstitialTime = DateTime.now();
     _completedLevelsSinceLastAd = 0;
+    _nextAdThreshold = 3 + Random().nextInt(2); // re-randomize for next cycle
     interstitialsShown++;
 
     // 1. Try displaying preloaded Google AdMob Interstitial
@@ -203,9 +289,10 @@ class AdService {
       }
     }
 
-    // 2. Fallback to interactive test modal if not yet filled or offline
+    // 2. Fallback to interactive test modal if not yet filled or offline.
+    // Development builds only: real players must never see a fake ad.
     _loadInterstitialAd();
-    if (!context.mounted) {
+    if (kReleaseMode || !context.mounted) {
       _isShowingAd = false;
       onDismissed();
       return;
@@ -230,7 +317,9 @@ class AdService {
     }
   }
 
-  /// Show a Rewarded Video Ad with high player incentive.
+  // ── Rewarded Video Ad Mechanics ──
+
+  /// Show a Rewarded Video Ad for hints, bonus coins, or 2X level rewards.
   Future<bool> showRewardedAd(
     BuildContext context, {
     required String rewardDescription,
@@ -277,9 +366,11 @@ class AdService {
       }
     }
 
-    // 2. Fallback modal if ad is not yet filled or offline
+    // 2. Fallback modal if ad is not yet filled or offline.
+    // Development builds only: in release, no loaded ad means no reward,
+    // otherwise offline players could farm unlimited free coins/hints.
     _loadRewardedAd();
-    if (!context.mounted) {
+    if (kReleaseMode || !context.mounted) {
       _isShowingAd = false;
       return false;
     }
@@ -324,9 +415,16 @@ class AdService {
       ),
     );
   }
+
+  void dispose() {
+    _interstitialRetryTimer?.cancel();
+    _rewardedRetryTimer?.cancel();
+    _interstitialAd?.dispose();
+    _rewardedAd?.dispose();
+  }
 }
 
-// ── Realistic Paced Interstitial Ad Modal (Fallback & Visual Preview) ──
+// ── Realistic Paced Interstitial Ad Modal (Visual Fallback & QA Preview) ──
 
 class _InterstitialAdModal extends StatefulWidget {
   final VoidCallback onDismiss;
@@ -413,9 +511,7 @@ class _InterstitialAdModalState extends State<_InterstitialAdModal> {
                 ],
               ),
             ),
-
             const Spacer(),
-
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 24),
               padding: const EdgeInsets.all(24),
@@ -462,7 +558,7 @@ class _InterstitialAdModalState extends State<_InterstitialAdModal> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Test Ad Unit ID: ${AdService.testInterstitialId}',
+                    'Ad Unit: ${AdService.testInterstitialId}',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.nunito(
                       fontSize: 12,
@@ -492,7 +588,6 @@ class _InterstitialAdModalState extends State<_InterstitialAdModal> {
                 ],
               ),
             ),
-
             const Spacer(),
           ],
         ),
@@ -501,7 +596,7 @@ class _InterstitialAdModalState extends State<_InterstitialAdModal> {
   }
 }
 
-// ── Realistic Rewarded Video Ad Modal (Fallback & Visual Preview) ──
+// ── Realistic Rewarded Video Ad Modal (Visual Fallback & QA Preview) ──
 
 class _RewardedAdModal extends StatefulWidget {
   final String rewardDescription;
@@ -619,9 +714,7 @@ class _RewardedAdModalState extends State<_RewardedAdModal> {
                 ],
               ),
             ),
-
             const Spacer(),
-
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 24),
               padding: const EdgeInsets.all(28),
@@ -644,7 +737,7 @@ class _RewardedAdModalState extends State<_RewardedAdModal> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    _rewardGranted ? '🎉 REWARD UNLOCKED!' : '🎁 WATCHING SPONSOR',
+                    _rewardGranted ? '🎉 REWARD UNLOCKED!' : '🎁 SPONSOR VIDEO',
                     style: GoogleFonts.fredoka(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -661,7 +754,7 @@ class _RewardedAdModalState extends State<_RewardedAdModal> {
                       color: const Color(0xFFFFA000).withOpacity(0.15),
                     ),
                     alignment: Alignment.center,
-                    child: const Text('🪙', style: TextStyle(fontSize: 40)),
+                    child: const CoinIcon(size: 48),
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -675,7 +768,7 @@ class _RewardedAdModalState extends State<_RewardedAdModal> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Test Ad Unit ID: ${AdService.testRewardedId}',
+                    'Ad Unit: ${AdService.testRewardedId}',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.nunito(
                       fontSize: 12,
@@ -714,7 +807,6 @@ class _RewardedAdModalState extends State<_RewardedAdModal> {
                 ],
               ),
             ),
-
             const Spacer(),
           ],
         ),

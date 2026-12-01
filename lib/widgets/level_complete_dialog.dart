@@ -1,9 +1,14 @@
 import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../data/stages_data.dart';
+import '../data/books_data.dart';
+import '../data/stage_catalog.dart';
+import '../models/stamp_item.dart';
 import '../providers/game_provider.dart';
 import '../services/ad_service.dart';
+import 'coin_icon.dart';
+import 'daily_summary_dialog.dart';
+import 'postcard.dart';
 
 class LevelCompleteDialog extends StatefulWidget {
   final GameProvider game;
@@ -29,6 +34,9 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
   bool _isTransitioning = false;
   bool _isClaimingReward = false;
 
+  bool _chestAdClaimed = false;
+  bool _isClaimingChest = false;
+
   @override
   void initState() {
     super.initState();
@@ -53,8 +61,8 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
       duration: const Duration(milliseconds: 1200),
     );
     final currentStage = widget.game.currentStage;
-    final prevProgress = ((currentStage - 1) / 100.0).clamp(0.0, 1.0);
-    final targetProgress = (currentStage / 100.0).clamp(0.0, 1.0);
+    final prevProgress = ((currentStage - 1) / totalStages).clamp(0.0, 1.0);
+    final targetProgress = (currentStage / totalStages).clamp(0.0, 1.0);
 
     _progressAnim = Tween<double>(
       begin: prevProgress,
@@ -79,10 +87,20 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
     });
 
     widget.game.sound.playLevelWin();
+
+    // The victory handler sets the stamp / chapter chest after several
+    // awaited storage writes, possibly after this dialog has built.
+    // Rebuild when the provider changes so they still appear.
+    widget.game.addListener(_onGameChanged);
+  }
+
+  void _onGameChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    widget.game.removeListener(_onGameChanged);
     _confettiCtrl.dispose();
     _scaleCtrl.dispose();
     _progressCtrl.dispose();
@@ -96,19 +114,21 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
 
     final g = widget.game;
     g.sound.playButtonTap();
+    final wasBoss = g.isBossLevelNow;
 
     // Paced interstitial ad check with resilient fallback
     AdService().showInterstitialIfEligible(
       context,
-      currentLevel: g.currentStage,
+      stage: g.currentStage,
+      level: g.currentLevel,
       onDismissed: () {
         if (!mounted) return;
-        if (g.currentStage < 100) {
+        if (wasBoss) {
           g.nextStage();
-          Navigator.of(context).pop('next');
         } else {
-          Navigator.of(context).pop('home');
+          g.nextLevel();
         }
+        Navigator.of(context).pop('next');
       },
     );
   }
@@ -127,16 +147,14 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
     final g = widget.game;
     g.sound.playButtonTap();
 
+    final bonus = g.levelRewardCoins;
     final earned = await AdService().showRewardedAd(
       context,
-      rewardDescription: 'Double Your Stage Coins (+30 🪙)!',
+      rewardDescription: 'Double Your Stage Coins (+$bonus)!',
       onRewardEarned: () {
-        if (mounted) {
-          setState(() {
-            _rewardedAdClaimed = true;
-            g.addCoins(30);
-          });
-        }
+        // Grant even if the dialog closed meanwhile: the player watched the ad.
+        g.addCoins(bonus);
+        if (mounted) setState(() => _rewardedAdClaimed = true);
       },
     );
 
@@ -148,13 +166,50 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
     }
   }
 
+  void _onDoubleChestTapped() async {
+    if (_isClaimingChest || _chestAdClaimed) return;
+    _isClaimingChest = true;
+
+    final g = widget.game;
+    g.sound.playButtonTap();
+
+    final chest = g.chapterChestCoins;
+    final earned = await AdService().showRewardedAd(
+      context,
+      rewardDescription: 'Double Your Chapter Chest (+$chest)!',
+      onRewardEarned: () {
+        g.addCoins(chest);
+        if (mounted) setState(() => _chestAdClaimed = true);
+      },
+    );
+
+    if (mounted) {
+      setState(() {
+        _isClaimingChest = false;
+        if (earned) _chestAdClaimed = true;
+      });
+    }
+  }
+
+  void _showDailySummary() {
+    showDialog(
+      context: context,
+      builder: (_) => DailySummaryDialog(
+        onDismiss: () {
+          Navigator.of(context).pop('home');
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final g = widget.game;
     final isDark = g.isDarkTheme;
+    final StampItem? stamp = g.newlyUnlockedStamp;
 
     // Resolve stage data
-    final stageInfo = all100Stages[(g.currentStage - 1).clamp(0, all100Stages.length - 1)];
+    final stageInfo = stageInfoFor(g.currentStage);
 
     return Stack(
       alignment: Alignment.center,
@@ -193,259 +248,469 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
                 ),
               ],
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Top bar with Home Button
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    IconButton(
-                      icon: Icon(
-                        Icons.map_rounded,
-                        color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                        size: 26,
-                      ),
-                      tooltip: 'Stage Map',
-                      onPressed: _onHomeTapped,
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF00C853).withOpacity(0.15),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        'STAGE CLEARED',
-                        style: GoogleFonts.fredoka(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: const Color(0xFF00C853),
-                          letterSpacing: 1.0,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 48), // Balancing spacer
-                  ],
-                ),
-
-                const SizedBox(height: 8),
-
-                // Elastic Stage Emblem
-                ScaleTransition(
-                  scale: _scaleAnim,
-                  child: Container(
-                    width: 90,
-                    height: 90,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [stageInfo.color, stageInfo.color.withOpacity(0.75)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: stageInfo.color.withOpacity(0.4),
-                          blurRadius: 18,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      stageInfo.emoji,
-                      style: const TextStyle(fontSize: 48),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 16),
-
-                // Victory Title & Stage Name
-                Text(
-                  'Stage ${stageInfo.stageNumber}',
-                  style: GoogleFonts.fredoka(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? Colors.white : const Color(0xFF0F172A),
-                  ),
-                ),
-                Text(
-                  stageInfo.name,
-                  style: GoogleFonts.nunito(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: stageInfo.color,
-                  ),
-                ),
-
-                const SizedBox(height: 14),
-
-                // Staggered Star Pop
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(3, (i) {
-                    final isEarned = i < g.starsEarned;
-                    return TweenAnimationBuilder<double>(
-                      tween: Tween(begin: 0.0, end: isEarned ? 1.0 : 0.4),
-                      duration: Duration(milliseconds: 400 + i * 200),
-                      curve: Curves.elasticOut,
-                      builder: (ctx, val, child) {
-                        return Transform.scale(
-                          scale: val,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: Icon(
-                              Icons.star_rounded,
-                              size: 44,
-                              color: isEarned
-                                  ? const Color(0xFFFFB300)
-                                  : (isDark ? Colors.white24 : Colors.black12),
-                            ),
-                          ),
-                        );
-                      },
-                    );
-                  }),
-                ),
-
-                const SizedBox(height: 16),
-
-                // Floating Coin Pop Badge
-                ScaleTransition(
-                  scale: _coinPopAnim,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFA000).withOpacity(0.18),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFFFFA000), width: 1.5),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text('🪙', style: TextStyle(fontSize: 20)),
-                        const SizedBox(width: 8),
-                        Text(
-                          '+25 Coins Earned',
-                          style: GoogleFonts.fredoka(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: isDark ? Colors.white : const Color(0xFF1E293B),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 20),
-
-                // Stage Map Progress Bar (Sweeping Animation)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Top bar with Home Button
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Adventure Progress',
-                            style: GoogleFonts.nunito(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                            ),
+                      IconButton(
+                        icon: Icon(
+                          Icons.map_rounded,
+                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                          size: 26,
+                        ),
+                        tooltip: 'Stage Map',
+                        onPressed: _onHomeTapped,
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF00C853).withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          g.daily
+                              ? 'DAILY COMPLETE'
+                              : (g.isBossLevelNow ? 'STAGE CLEARED' : 'LEVEL CLEARED'),
+                          style: GoogleFonts.fredoka(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFF00C853),
+                            letterSpacing: 1.0,
                           ),
-                          AnimatedBuilder(
-                            animation: _progressAnim,
-                            builder: (context, _) => Text(
-                              '${(_progressAnim.value * 100).toInt()}%',
+                        ),
+                      ),
+                      const SizedBox(width: 48), // Balancing spacer
+                    ],
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  // Elastic Stage Emblem
+                  ScaleTransition(
+                    scale: _scaleAnim,
+                    child: Container(
+                      width: 86,
+                      height: 86,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [stageInfo.color, stageInfo.color.withOpacity(0.75)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: stageInfo.color.withOpacity(0.4),
+                            blurRadius: 18,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        g.daily ? '📅' : stageInfo.emoji,
+                        style: const TextStyle(fontSize: 44),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  // Victory Title & Stage Name
+                  Text(
+                    g.daily
+                        ? 'Daily Challenge'
+                        : (g.isBossLevelNow
+                            ? 'Stage ${stageInfo.stageNumber}'
+                            : 'Stage ${stageInfo.stageNumber} · Level ${g.currentLevel}/${stageInfo.levelsCount}'),
+                    style: GoogleFonts.fredoka(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    ),
+                  ),
+                  Text(
+                    g.daily ? 'Daily Puzzle Solved!' : stageInfo.displayName,
+                    style: GoogleFonts.nunito(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: stageInfo.color,
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  // Chapter Completion Chest: postcard reveal + bonus coins
+                  if (stamp != null && g.chapterChestCoins > 0) ...[
+                    Builder(builder: (context) {
+                      final chapter = chapterForStageData(stamp.stageMilestone);
+                      return Container(
+                        margin: const EdgeInsets.symmetric(vertical: 6),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: stamp.color.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: stamp.color, width: 1.5),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              'CHAPTER COMPLETE!',
                               style: GoogleFonts.fredoka(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
+                                color: stamp.color,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Postcard(
+                              bookNumber: chapter.chapterNumber,
+                              title: chapter.title,
+                              icon: chapter.icon,
+                              color: chapter.color,
+                              locked: false,
+                              width: 150,
+                              height: 100,
+                            ),
+                            const SizedBox(height: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFFA000).withOpacity(0.18),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const CoinIcon(size: 18),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Chapter Chest: +${g.chapterChestCoins} Coins',
+                                    style: GoogleFonts.fredoka(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: isDark ? Colors.white : const Color(0xFF1E293B),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            if (_chestAdClaimed)
+                              Text(
+                                '2X CHEST BONUS CLAIMED!',
+                                style: GoogleFonts.fredoka(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: const Color(0xFF00C853),
+                                ),
+                              )
+                            else if (AdService().isRewardedAdReady)
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  onPressed: _isClaimingChest ? null : _onDoubleChestTapped,
+                                  icon: const Icon(Icons.card_giftcard_rounded, color: Color(0xFFFFA000), size: 18),
+                                  label: Text(
+                                    _isClaimingChest
+                                        ? 'LOADING VIDEO...'
+                                        : '2X CHEST (+${g.chapterChestCoins}) • WATCH AD',
+                                    style: GoogleFonts.fredoka(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: const Color(0xFFFFA000),
+                                    ),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    side: const BorderSide(color: Color(0xFFFFA000), width: 2),
+                                    padding: const EdgeInsets.symmetric(vertical: 10),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 8),
+                  ] else if (stamp != null) ...[
+                    Container(
+                      margin: const EdgeInsets.symmetric(vertical: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: stamp.color.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: stamp.color, width: 1.5),
+                      ),
+                      child: Row(
+                        children: [
+                          Text(stamp.emoji, style: const TextStyle(fontSize: 28)),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'NEW STAMP UNLOCKED!',
+                                  style: GoogleFonts.fredoka(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: stamp.color,
+                                    letterSpacing: 0.8,
+                                  ),
+                                ),
+                                Text(
+                                  stamp.title,
+                                  style: GoogleFonts.fredoka(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+
+                  // Staggered Star Pop
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(3, (i) {
+                      final isEarned = i < g.starsEarned;
+                      return TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0.0, end: isEarned ? 1.0 : 0.4),
+                        duration: Duration(milliseconds: 400 + i * 200),
+                        curve: Curves.elasticOut,
+                        builder: (ctx, val, child) {
+                          return Transform.scale(
+                            scale: val,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              child: Icon(
+                                Icons.star_rounded,
+                                size: 42,
+                                color: isEarned
+                                    ? const Color(0xFFFFB300)
+                                    : (isDark ? Colors.white24 : Colors.black12),
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    }),
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  // Floating Coin Pop Badge
+                  ScaleTransition(
+                    scale: _coinPopAnim,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFA000).withOpacity(0.18),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: const Color(0xFFFFA000), width: 1.5),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const CoinIcon(size: 22),
+                          const SizedBox(width: 8),
+                          Text(
+                            g.daily
+                                ? '+${g.levelRewardCoins} Daily Coins'
+                                : (g.isBossLevelNow
+                                    ? '+${g.levelRewardCoins} Boss Coins (2.5x)'
+                                    : '+${g.levelRewardCoins} Coins Earned'),
+                            style: GoogleFonts.fredoka(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: isDark ? Colors.white : const Color(0xFF1E293B),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // Stage Map Progress Bar (Sweeping Animation)
+                  if (!g.daily) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Adventure Progress',
+                                style: GoogleFonts.nunito(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                                ),
+                              ),
+                              AnimatedBuilder(
+                                animation: _progressAnim,
+                                builder: (context, _) => Text(
+                                  '${(_progressAnim.value * 100).toInt()}%',
+                                  style: GoogleFonts.fredoka(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xFF1E88E5),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          AnimatedBuilder(
+                            animation: _progressAnim,
+                            builder: (context, _) => ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: LinearProgressIndicator(
+                                value: _progressAnim.value,
+                                backgroundColor: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
                                 color: const Color(0xFF1E88E5),
+                                minHeight: 8,
                               ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      AnimatedBuilder(
-                        animation: _progressAnim,
-                        builder: (context, _) => ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: LinearProgressIndicator(
-                            value: _progressAnim.value,
-                            backgroundColor: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
-                            color: const Color(0xFF1E88E5),
-                            minHeight: 8,
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+
+                  // Daily Challenge Share Card Trigger
+                  if (g.daily) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _showDailySummary,
+                        icon: const Icon(Icons.share_rounded, color: Colors.white, size: 18),
+                        label: Text(
+                          'VIEW DAILY RESULT CARD',
+                          style: GoogleFonts.fredoka(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF3B82F6),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
 
-                const SizedBox(height: 20),
-
-                // 2X Coins Rewarded Ad Button
-                if (!_rewardedAdClaimed) ...[
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: _isClaimingReward ? null : _onDoubleCoinsTapped,
-                      icon: const Text('🎁', style: TextStyle(fontSize: 18)),
-                      label: Text(
-                        _isClaimingReward ? 'LOADING VIDEO...' : '2X COINS (+30 🪙) • WATCH AD',
-                        style: GoogleFonts.fredoka(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: const Color(0xFFFFA000),
+                  // 2X Coins Rewarded Ad Button
+                  if (_rewardedAdClaimed) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF00C853).withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFF00C853).withOpacity(0.5)),
+                      ),
+                      alignment: Alignment.center,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.check_circle_rounded, color: Color(0xFF00C853), size: 16),
+                          const SizedBox(width: 6),
+                          Text(
+                            '2X BONUS COINS CLAIMED!',
+                            style: GoogleFonts.fredoka(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: const Color(0xFF00C853),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ] else ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _isClaimingReward ? null : _onDoubleCoinsTapped,
+                        icon: const Icon(Icons.card_giftcard_rounded, color: Color(0xFFFFA000), size: 20),
+                        label: Text(
+                          _isClaimingReward ? 'LOADING VIDEO...' : '2X COINS (+${g.levelRewardCoins}) • WATCH AD',
+                          style: GoogleFonts.fredoka(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFFFFA000),
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: Color(0xFFFFA000), width: 2),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                          ),
                         ),
                       ),
-                      style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: Color(0xFFFFA000), width: 2),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+
+                  // Next Stage Action Button
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: _isTransitioning ? null : _onNextTapped,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF00C853),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(18),
                         ),
+                        elevation: 6,
+                      ),
+                      child: Text(
+                        g.daily
+                            ? 'RETURN TO MAP'
+                            : (g.isBossLevelNow
+                                ? (g.currentStage >= totalStages ? 'ENTER ENDLESS MODE 🏆' : 'NEXT STAGE ➔')
+                                : 'NEXT LEVEL ➔'),
+                        style: GoogleFonts.fredoka(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          letterSpacing: 0.5,
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
                 ],
-
-                // Next Stage Action Button
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: _isTransitioning ? null : _onNextTapped,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF00C853),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      elevation: 6,
-                    ),
-                    child: Text(
-                      g.currentStage < 100 ? 'NEXT STAGE ➔' : 'FINISH ADVENTURE 🏆',
-                      style: GoogleFonts.fredoka(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),

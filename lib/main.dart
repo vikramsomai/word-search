@@ -6,13 +6,15 @@ import 'data/stages_data.dart';
 import 'providers/game_provider.dart';
 import 'screens/splash_screen.dart';
 import 'services/ad_service.dart';
+import 'services/sound_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  SoundService().initLifecycleObserver();
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.dark,
+    statusBarIconBrightness: Brightness.light,
   ));
 
   final g = GameProvider();
@@ -54,6 +56,14 @@ class MyApp extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
+        ),
+      ),
+      // Wraps every pushed route (not just the initial one) so the status
+      // bar icon color always tracks the current light/dark theme.
+      builder: (context, child) => Consumer<GameProvider>(
+        builder: (context, g, _) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: g.isDarkTheme ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+          child: child!,
         ),
       ),
       home: const SplashScreen(),

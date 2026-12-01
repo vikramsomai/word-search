@@ -3,7 +3,7 @@
 > **Version:** 2.0.0  
 > **Platform:** Android (Flutter 3.24+ / Dart 3.4+)  
 > **Target Device:** Android 10+ (Verified on Xiaomi `23124RN87I` / API 35)  
-> **Package ID:** `com.wordsearch.word_search_game`
+> **Package ID:** `com.stellorin.wordsearch.puzzle`
 
 ---
 

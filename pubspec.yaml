@@ -41,6 +41,8 @@ dependencies:
   confetti: ^0.8.0
   audioplayers: ^6.1.0
   google_mobile_ads: ^5.2.0
+  share_plus: ^10.0.0
+  path_provider: ^2.1.4
 
 dev_dependencies:
   flutter_test:

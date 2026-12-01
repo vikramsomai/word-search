@@ -1,11 +1,38 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
-import '../data/stages_data.dart';
+import '../data/books_data.dart';
+import '../data/stage_catalog.dart';
 import '../providers/game_provider.dart';
-import '../widgets/get_coins_dialog.dart';
+import '../tools/store_screenshots_screen.dart';
+import '../widgets/coin_icon.dart';
+import '../widgets/coin_shop_dialog.dart';
+import '../widgets/midnight_backdrop.dart';
 import '../widgets/pause_dialog.dart';
+import '../widgets/postcard.dart';
+import '../widgets/stage_select_sheet.dart';
+import '../widgets/stamps_dialog.dart';
 import 'game_screen.dart';
+
+// Fixed card height used both by the chapter ListView.builder items and the
+// "Jump to Current" scroll-offset math below.
+const double kChapterCardHeight = 92.0;
+const double kChapterCardGap = 12.0;
+
+/// Slide-in push transition shared by the home screen and the stage/level
+/// selector sheets when launching [GameScreen].
+Route slideRoute(Widget page) {
+  return PageRouteBuilder(
+    pageBuilder: (context, anim, secAnim) => page,
+    transitionsBuilder: (context, anim, secAnim, child) {
+      final tween = Tween(begin: const Offset(1, 0), end: Offset.zero)
+          .chain(CurveTween(curve: Curves.easeOutCubic));
+      return SlideTransition(position: anim.drive(tween), child: child);
+    },
+    transitionDuration: const Duration(milliseconds: 350),
+  );
+}
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -23,19 +50,38 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  /// Scrolls the chapter list to the chapter containing [stage] (0-indexed
+  /// math off the fixed `kChapterCardHeight`/`kChapterCardGap` item size).
+  void _scrollToChapterOf(int stage) {
+    if (!_scrollCtrl.hasClients) return;
+    final chapterIndex = chapterForStage(stage) - 1;
+    final target = chapterIndex * (kChapterCardHeight + kChapterCardGap);
+    final maxExtent = _scrollCtrl.position.maxScrollExtent;
+    _scrollCtrl.animateTo(
+      target.clamp(0.0, maxExtent),
+      duration: const Duration(milliseconds: 500),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final g = context.watch<GameProvider>();
     final isDailyDone = g.isDailyCompletedToday;
-    final currentStage = g.currentStage;
+    // Saved progression, not the last board played (which may be the
+    // Daily Challenge or a replayed older level).
+    final currentStage = g.progressStage;
+    final currentLevel = g.progressLevel;
     final unlockedStage = g.unlockedStage;
+    final isDark = g.isDarkTheme;
+    final totalInCurrentStage = levelsInStage(currentStage);
 
     return Scaffold(
       body: MidnightBackdrop(
         child: SafeArea(
           child: Stack(
             children: [
-              // ── Top Header Bar matching top mobile puzzle games ──
+              // ── Top Header Bar with High-Contrast Spacing ──
               Positioned(
                 top: 0,
                 left: 0,
@@ -45,6 +91,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Row(
                     children: [
                       // Settings Gear Button (Round Blue)
+                      // Debug-only: long-press opens the internal Store
+                      // Screenshot Studio (never reachable in release builds).
                       _RoundActionBtn(
                         icon: Icons.settings_rounded,
                         color: const Color(0xFF1E88E5),
@@ -54,6 +102,28 @@ class _HomeScreenState extends State<HomeScreen> {
                             context,
                             title: 'Settings',
                             onContinue: () => Navigator.of(context).pop(),
+                          );
+                        },
+                        onLongPress: kDebugMode
+                            ? () {
+                                g.sound.playButtonTap();
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(builder: (_) => const StoreScreenshotsScreen()),
+                                );
+                              }
+                            : null,
+                      ),
+                      const SizedBox(width: 8),
+
+                      // Collectible Stamps Trophy Button (Round Amber)
+                      _RoundActionBtn(
+                        icon: Icons.emoji_events_rounded,
+                        color: const Color(0xFFF59E0B),
+                        onTap: () {
+                          g.sound.playButtonTap();
+                          showDialog(
+                            context: context,
+                            builder: (_) => const StampsDialog(),
                           );
                         },
                       ),
@@ -66,7 +136,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           style: GoogleFonts.fredoka(
                             fontSize: 26,
                             fontWeight: FontWeight.w700,
-                            color: g.isDarkTheme ? Colors.white : const Color(0xFF0F172A),
+                            color: isDark ? Colors.white : const Color(0xFF0F172A),
                             letterSpacing: 1.0,
                           ),
                         ),
@@ -75,11 +145,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       // Coins Display Pill with functional Green '+'
                       _CoinsPill(
                         coins: g.coins,
+                        isDark: isDark,
                         onTap: () {
                           g.sound.playButtonTap();
                           showDialog(
                             context: context,
-                            builder: (_) => GetCoinsDialog(game: g),
+                            builder: (_) => CoinShopDialog(game: g),
                           );
                         },
                       ),
@@ -88,41 +159,113 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
 
-              // ── Scrollable Winding Stage Map ──
-              Positioned.fill(
+              // ── Chapter Shelf: horizontal journey-progress strip ──
+              Positioned(
                 top: 64,
-                bottom: 84, // Space for bottom dock
-                child: SingleChildScrollView(
+                left: 0,
+                right: 0,
+                height: 116,
+                child: _ChapterShelf(
+                  unlockedStage: unlockedStage,
+                  isDark: isDark,
+                  onSelectChapter: (chapterIndex) => _scrollToChapterOf(
+                    chapterStageRange(chapterIndex + 1).start,
+                  ),
+                ),
+              ),
+
+              // ── Virtualized Chapter List (1,000 stages, 20 chapters) ──
+              Positioned.fill(
+                top: 180,
+                bottom: 84, // Space for bottom floating dock
+                child: ListView.builder(
                   controller: _scrollCtrl,
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
                   physics: const BouncingScrollPhysics(),
-                  child: _StageMapGrid(
-                    stages: all100Stages,
-                    activeStage: currentStage,
-                    unlockedStage: unlockedStage,
-                    onSelectStage: (stage) {
-                      g.sound.playButtonTap();
-                      g.loadStage(stage.stageNumber);
-                      Navigator.of(context).push(_slideRoute(const GameScreen()));
-                    },
+                  itemCount: totalChapters,
+                  itemBuilder: (context, i) {
+                    final chapter = allChapters[i];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: kChapterCardGap),
+                      child: SizedBox(
+                        height: kChapterCardHeight,
+                        child: _ChapterCard(
+                          chapter: chapter,
+                          currentStage: currentStage,
+                          unlockedStage: unlockedStage,
+                          isDark: isDark,
+                          onTap: unlockedStage >= chapter.startStage
+                              ? () {
+                                  g.sound.playButtonTap();
+                                  StageSelectSheet.show(context, chapterNumber: chapter.chapterNumber, game: g);
+                                }
+                              : null,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+
+              // ── "Jump to Current" floating button ──
+              Positioned(
+                bottom: 92,
+                right: 20,
+                child: GestureDetector(
+                  onTap: () {
+                    g.sound.playButtonTap();
+                    _scrollToChapterOf(currentStage);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                        width: 1.5,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(isDark ? 0.35 : 0.08),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.my_location_rounded, color: Color(0xFF00C853), size: 16),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Jump to Current',
+                          style: GoogleFonts.fredoka(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? Colors.white : const Color(0xFF0F172A),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
 
               // ── Bottom Floating Dock ──
               Positioned(
-                bottom: 12,
+                bottom: 16,
                 left: 20,
                 right: 20,
                 child: Row(
                   children: [
-                    // Big Green "STAGE X" 3D Pill Button
+                    // Big Green "STAGE X • LEVEL Y/Z" 3D Pill Button
                     Expanded(
                       child: GestureDetector(
                         onTap: () {
                           g.sound.playButtonTap();
-                          g.loadStage(currentStage);
-                          Navigator.of(context).push(_slideRoute(const GameScreen()));
+                          g.loadLevel(currentStage, currentLevel);
+                          Navigator.of(context).push(slideRoute(const GameScreen()));
                         },
                         child: Container(
                           height: 60,
@@ -143,13 +286,20 @@ class _HomeScreenState extends State<HomeScreen> {
                             border: Border.all(color: Colors.white.withOpacity(0.4), width: 2),
                           ),
                           alignment: Alignment.center,
-                          child: Text(
-                            'STAGE $currentStage',
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                            g.isEndless
+                                ? 'STAGE $currentStage • $currentLevel ENDLESS'
+                                : 'STAGE $currentStage • $currentLevel/$totalInCurrentStage',
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            softWrap: false,
                             style: GoogleFonts.fredoka(
-                              fontSize: 22,
+                              fontSize: 17,
                               fontWeight: FontWeight.w700,
                               color: Colors.white,
-                              letterSpacing: 2.0,
+                              letterSpacing: 1.0,
                               shadows: [
                                 Shadow(
                                   color: Colors.black.withOpacity(0.3),
@@ -157,6 +307,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   offset: const Offset(0, 2),
                                 ),
                               ],
+                            ),
                             ),
                           ),
                         ),
@@ -169,8 +320,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     GestureDetector(
                       onTap: () {
                         g.sound.playButtonTap();
-                        g.loadStage(1, dailyMode: true);
-                        Navigator.of(context).push(_slideRoute(const GameScreen()));
+                        g.loadLevel(1, 1, dailyMode: true);
+                        Navigator.of(context).push(slideRoute(const GameScreen()));
                       },
                       child: Stack(
                         clipBehavior: Clip.none,
@@ -245,200 +396,265 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-  static Route _slideRoute(Widget page) {
-    return PageRouteBuilder(
-      pageBuilder: (context, anim, secAnim) => page,
-      transitionsBuilder: (context, anim, secAnim, child) {
-        final tween = Tween(begin: const Offset(1, 0), end: Offset.zero)
-            .chain(CurveTween(curve: Curves.easeOutCubic));
-        return SlideTransition(position: anim.drive(tween), child: child);
-      },
-      transitionDuration: const Duration(milliseconds: 350),
-    );
-  }
 }
 
-// ── Sinuous Winding Stage Map Grid & Canvas ──
+// ── Chapter Shelf: horizontal journey-progress strip ──
 
-class _StageMapGrid extends StatelessWidget {
-  final List<StageData> stages;
-  final int activeStage;
+class _ChapterShelf extends StatelessWidget {
   final int unlockedStage;
-  final ValueChanged<StageData> onSelectStage;
+  final bool isDark;
+  final ValueChanged<int> onSelectChapter;
 
-  const _StageMapGrid({
-    required this.stages,
-    required this.activeStage,
+  const _ChapterShelf({
     required this.unlockedStage,
-    required this.onSelectStage,
+    required this.isDark,
+    required this.onSelectChapter,
   });
 
   @override
   Widget build(BuildContext context) {
-    const cols = 4;
-    final rowCount = (stages.length / cols).ceil();
+    return ListView.separated(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      physics: const BouncingScrollPhysics(),
+      itemCount: allChapters.length,
+      separatorBuilder: (_, __) => const SizedBox(width: 10),
+      itemBuilder: (context, i) {
+        final chapter = allChapters[i];
+        final completed = (unlockedStage - chapter.startStage).clamp(0, stagesPerChapter);
+        final locked = unlockedStage < chapter.startStage;
 
-    return Column(
-      children: List.generate(rowCount, (rowIdx) {
-        final isEvenRow = rowIdx % 2 == 0;
-        final startIdx = rowIdx * cols;
-        final rowStages = <StageData>[];
-
-        for (int c = 0; c < cols; c++) {
-          final idx = startIdx + c;
-          if (idx < stages.length) {
-            rowStages.add(stages[idx]);
-          }
-        }
-
-        final orderedStages = isEvenRow ? rowStages : rowStages.reversed.toList();
-
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: orderedStages.map((st) {
-              final isUnlocked = st.stageNumber <= unlockedStage;
-              final isActive = st.stageNumber == activeStage;
-              final isCompleted = st.stageNumber < unlockedStage;
-
-              return GestureDetector(
-                onTap: isUnlocked ? () => onSelectStage(st) : null,
-                child: SizedBox(
-                  width: 68,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Stage Circle
-                      Stack(
-                        clipBehavior: Clip.none,
-                        alignment: Alignment.center,
-                        children: [
-                          Container(
-                            width: 58,
-                            height: 58,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: isUnlocked
-                                  ? LinearGradient(
-                                      colors: isActive
-                                          ? [const Color(0xFF00E676), const Color(0xFF00C853)]
-                                          : [st.color, st.color.withOpacity(0.8)],
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                    )
-                                  : const LinearGradient(
-                                      colors: [Color(0xFF334155), Color(0xFF1E293B)],
-                                    ),
-                              boxShadow: [
-                                if (isUnlocked)
-                                  BoxShadow(
-                                    color: (isActive ? const Color(0xFF00C853) : st.color).withOpacity(0.4),
-                                    blurRadius: isActive ? 12 : 6,
-                                    offset: const Offset(0, 4),
-                                  ),
-                              ],
-                              border: Border.all(
-                                color: isActive
-                                    ? Colors.white
-                                    : (isUnlocked ? Colors.white.withOpacity(0.4) : const Color(0xFF475569)),
-                                width: isActive ? 3.0 : 1.5,
-                              ),
-                            ),
-                            alignment: Alignment.center,
-                            child: isUnlocked
-                                ? (isCompleted
-                                    ? const Icon(Icons.check_rounded, color: Colors.white, size: 28)
-                                    : Text(st.emoji, style: const TextStyle(fontSize: 26)))
-                                : const Icon(Icons.lock_rounded, color: Color(0xFF64748B), size: 22),
-                          ),
-
-                          // Milestone Crown Badge on stages 10, 20, 30... 100
-                          if (st.isMilestone)
-                            Positioned(
-                              top: -8,
-                              right: -4,
-                              child: Container(
-                                padding: const EdgeInsets.all(2),
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFFFFA000),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Text('👑', style: TextStyle(fontSize: 12)),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-
-                      // Stage Label
-                      Text(
-                        'Stage ${st.stageNumber}',
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.fredoka(
-                          fontSize: 11,
-                          fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-                          color: isActive
-                              ? const Color(0xFF00E676)
-                              : (isUnlocked ? Colors.white70 : const Color(0xFF64748B)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }).toList(),
+        return GestureDetector(
+          onTap: () => onSelectChapter(i),
+          child: Postcard(
+            bookNumber: chapter.chapterNumber,
+            title: chapter.title,
+            icon: chapter.icon,
+            color: chapter.color,
+            locked: locked,
+            progressLabel: '$completed/$stagesPerChapter',
+            width: 110,
+            height: 90,
           ),
         );
-      }),
+      },
+    );
+  }
+}
+
+// ── Chapter Card: one row in the virtualized chapter list ──
+
+class _ChapterCard extends StatelessWidget {
+  final ChapterData chapter;
+  final int currentStage;
+  final int unlockedStage;
+  final bool isDark;
+  final VoidCallback? onTap;
+
+  const _ChapterCard({
+    required this.chapter,
+    required this.currentStage,
+    required this.unlockedStage,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final completed = (unlockedStage - chapter.startStage).clamp(0, stagesPerChapter);
+    final locked = onTap == null;
+    final isCurrentChapter = currentStage >= chapter.startStage && currentStage <= chapter.endStage;
+    final accent = locked ? Colors.grey : chapter.color;
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: isCurrentChapter ? const Color(0xFF00E676) : accent.withOpacity(0.3),
+            width: isCurrentChapter ? 2.0 : 1.2,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(isDark ? 0.3 : 0.06),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: accent.withOpacity(0.18),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(chapter.icon, color: accent, size: 24),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Chapter ${chapter.chapterNumber}: ${chapter.title}',
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.fredoka(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    chapter.stageRangeLabel,
+                    style: GoogleFonts.nunito(
+                      fontSize: 11,
+                      color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (locked)
+              Icon(Icons.lock_rounded, color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8), size: 22)
+            else
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: accent.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '$completed/$stagesPerChapter',
+                  style: GoogleFonts.fredoka(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: accent,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
 
 // ── Coins Display Pill with functional Green '+' ──
 
-class _CoinsPill extends StatelessWidget {
+class _CoinsPill extends StatefulWidget {
   final int coins;
+  final bool isDark;
   final VoidCallback onTap;
 
-  const _CoinsPill({required this.coins, required this.onTap});
+  const _CoinsPill({
+    required this.coins,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  @override
+  State<_CoinsPill> createState() => _CoinsPillState();
+}
+
+class _CoinsPillState extends State<_CoinsPill> with SingleTickerProviderStateMixin {
+  late final AnimationController _popCtrl;
+  late final Animation<double> _popAnim;
+
+  @override
+  void initState() {
+    super.initState();
+    _popCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
+    _popAnim = Tween<double>(begin: 1.0, end: 1.22)
+        .chain(CurveTween(curve: Curves.easeOutBack))
+        .animate(_popCtrl);
+  }
+
+  @override
+  void didUpdateWidget(covariant _CoinsPill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Pop the coin count whenever it increases (a reward was just earned).
+    if (widget.coins > oldWidget.coins) {
+      _popCtrl.forward(from: 0.0).then((_) {
+        if (mounted) _popCtrl.reverse();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _popCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final coins = widget.coins;
+    final isDark = widget.isDark;
     return GestureDetector(
-      onTap: onTap,
-      child: Container(
+      onTap: widget.onTap,
+      behavior: HitTestBehavior.opaque,
+      child: ScaleTransition(
+        scale: _popAnim,
+        child: Container(
         padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
         decoration: BoxDecoration(
-          color: const Color(0xFF1E293B).withOpacity(0.85),
+          color: isDark
+              ? const Color(0xFF1E293B).withOpacity(0.85)
+              : Colors.white.withOpacity(0.92),
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: const Color(0xFF334155), width: 1.5),
+          border: Border.all(
+            color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+            width: 1.5,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(isDark ? 0.35 : 0.08),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('🪙', style: TextStyle(fontSize: 16)),
+            const CoinIcon(size: 18),
             const SizedBox(width: 6),
             Text(
               '$coins',
               style: GoogleFonts.fredoka(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
-                color: Colors.white,
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
               ),
             ),
             const SizedBox(width: 8),
             Container(
               width: 26,
               height: 26,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Color(0xFF00C853),
+                color: const Color(0xFF00C853),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF00C853).withOpacity(0.4),
+                    blurRadius: 4,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
               ),
               child: const Icon(Icons.add_rounded, color: Colors.white, size: 18),
             ),
           ],
+        ),
         ),
       ),
     );
@@ -451,17 +667,21 @@ class _RoundActionBtn extends StatelessWidget {
   final IconData icon;
   final Color color;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   const _RoundActionBtn({
     required this.icon,
     required this.color,
     required this.onTap,
+    this.onLongPress,
   });
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
+      onLongPress: onLongPress,
+      behavior: HitTestBehavior.opaque,
       child: Container(
         width: 44,
         height: 44,

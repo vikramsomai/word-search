@@ -2,6 +2,7 @@ import 'dart:math';
 import '../models/word_entry.dart';
 import '../data/categories.dart';
 import '../data/stages_data.dart';
+import '../data/stage_catalog.dart';
 
 class PuzzleGenerator {
   static const _dirsEasy = [[0, 1], [1, 0]];
@@ -29,17 +30,21 @@ class PuzzleGenerator {
     required String difficulty,
     int level = 1,
     int? seed,
+    int? sizeOverride,
+    List<List<int>>? dirsOverride,
+    int? wordCountOverride,
   }) {
     final rng = Random(seed ?? (DateTime.now().microsecondsSinceEpoch + level));
-    final size = sizeFor(difficulty: difficulty, level: level);
-    final dirs = dirsFor(difficulty);
+    final size = sizeOverride ?? sizeFor(difficulty: difficulty, level: level);
+    final dirs = dirsOverride ?? dirsFor(difficulty);
 
     final stageWords = getWordsForStage(category);
     final allWords = List<String>.from(stageWords ?? categoryWords[category] ?? categoryWords['Animals']!);
     allWords.shuffle(rng);
 
-    final wordCount = (difficulty == 'Easy' ? 6 : difficulty == 'Medium' ? 8 : 10) + (level ~/ 4);
-    final picks = allWords.take(wordCount.clamp(5, 12)).toList();
+    final wordCount = wordCountOverride ??
+        ((difficulty == 'Easy' ? 6 : difficulty == 'Medium' ? 8 : 10) + (level ~/ 4));
+    final picks = allWords.take(wordCount.clamp(5, 14)).toList();
 
     final grid = List<String>.filled(size * size, '');
     final placed = <PlacedWord>[];
@@ -93,6 +98,54 @@ class PuzzleGenerator {
       grid: grid,
       words: placed,
       wordList: placed.map((p) => p.word).toList(),
+    );
+  }
+
+  /// Deterministically generates the puzzle for a given (stage, level) pair
+  /// in the 1,000-stage structure. Grid size, direction set, and word count
+  /// scale smoothly across each stage's levels within three difficulty
+  /// tiers, with a bump on the stage's final (boss) level.
+  static Puzzle generateForStage({required int stage, required int level}) {
+    final info = stageInfoFor(stage);
+    final total = info.levelsCount;
+    final progress = total > 1 ? ((level - 1) / (total - 1)).clamp(0.0, 1.0) : 0.0;
+    final boss = isBossLevel(stage, level);
+
+    late int size;
+    late List<List<int>> dirs;
+    late int wordCount;
+    late String difficulty;
+
+    if (stage <= 20) {
+      difficulty = 'Easy';
+      size = 6 + (progress * 2).round(); // 6..8
+      dirs = _dirsEasy;
+      wordCount = 5 + (progress * 2).round(); // 5..7
+    } else if (stage <= 100) {
+      difficulty = 'Medium';
+      size = 8 + (progress * 3).round(); // 8..11
+      dirs = _dirsMedium;
+      wordCount = 7 + (progress * 3).round(); // 7..10
+    } else {
+      difficulty = 'Hard';
+      size = (9 + progress).round().clamp(9, 10); // 9..10
+      dirs = _dirsHard;
+      wordCount = 9 + (progress * 3).round(); // 9..12
+    }
+
+    if (boss) {
+      size += 1;
+      wordCount += 2;
+    }
+
+    return generate(
+      category: info.themeName,
+      difficulty: difficulty,
+      level: level,
+      seed: stage * 100000 + level * 7919,
+      sizeOverride: size,
+      dirsOverride: dirs,
+      wordCountOverride: wordCount,
     );
   }
 

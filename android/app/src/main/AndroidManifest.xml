@@ -8,10 +8,10 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round">
 
-        <!-- Google AdMob Official Test App ID -->
+        <!-- Google AdMob Production App ID -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713"/>
+            android:value="ca-app-pub-1396109779371789~7201131220"/>
 
         <activity
             android:name=".MainActivity"
