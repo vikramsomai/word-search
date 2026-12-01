@@ -45,7 +45,7 @@ android {
 
     defaultConfig {
         applicationId = "com.stellorin.wordsearch.puzzle"
-        minSdk = flutter.minSdkVersion
+        minSdk = 24 // Play automatic protection requires 24+
         targetSdk = 35
         versionCode = flutterVersionCode.toInteger()
         versionName = flutterVersionName
