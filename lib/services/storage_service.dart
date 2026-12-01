@@ -80,6 +80,12 @@ class StorageService {
   Future<void> setSoundMuted(bool muted) async =>
       (await SharedPreferences.getInstance()).setBool(_soundMuted, muted);
 
+  Future<bool> getMusicEnabled() async =>
+      (await SharedPreferences.getInstance()).getBool('music_enabled') ?? true;
+
+  Future<void> setMusicEnabled(bool enabled) async =>
+      (await SharedPreferences.getInstance()).setBool('music_enabled', enabled);
+
   Future<bool> getDarkTheme() async =>
       (await SharedPreferences.getInstance()).getBool(_darkTheme) ?? true;
 

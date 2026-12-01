@@ -57,8 +57,17 @@ class SoundService with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _ensureInitialized() async {
+  Future<void>? _initFuture;
+
+  /// Concurrent callers (e.g. a button tap sound and startBgm on the same
+  /// frame) share one initialization instead of each creating players.
+  Future<void> _ensureInitialized() {
     initLifecycleObserver();
+    if (_initialized) return Future.value();
+    return _initFuture ??= _initPlayers().whenComplete(() => _initFuture = null);
+  }
+
+  Future<void> _initPlayers() async {
     if (_initialized) return;
 
     // Audio focus/context configuration is best-effort: some OEM Android

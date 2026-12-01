@@ -39,7 +39,13 @@ class PuzzleGenerator {
     final dirs = dirsOverride ?? dirsFor(difficulty);
 
     final stageWords = getWordsForStage(category);
-    final allWords = List<String>.from(stageWords ?? categoryWords[category] ?? categoryWords['Animals']!);
+    // De-duplicate (found words are tracked by text, so a word placed twice
+    // could never be fully completed) and drop words that can't fit the grid.
+    final allWords = (stageWords ?? categoryWords[category] ?? categoryWords['Animals']!)
+        .map((w) => w.toUpperCase())
+        .where((w) => w.length <= size)
+        .toSet()
+        .toList();
     allWords.shuffle(rng);
 
     final wordCount = wordCountOverride ??

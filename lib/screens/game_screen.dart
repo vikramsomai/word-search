@@ -21,13 +21,18 @@ class GameScreen extends StatefulWidget {
   State<GameScreen> createState() => _GameScreenState();
 }
 
-class _GameScreenState extends State<GameScreen> {
+class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   bool _dialogShown = false;
   final Set<String> _manuallyRevealedWords = {};
+  late final GameProvider _game;
 
   @override
   void initState() {
     super.initState();
+    _game = context.read<GameProvider>();
+    _game.gameScreenActive = true;
+    _game.resumeTimer();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         context.read<GameProvider>().sound.startBgm();
@@ -36,7 +41,20 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Don't count time while the app is in the background.
+    if (state == AppLifecycleState.resumed) {
+      _game.resumeTimer();
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+      _game.pauseTimer();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _game.gameScreenActive = false;
+    _game.pauseTimer();
     SoundService().stopBgm();
     super.dispose();
   }

@@ -30,11 +30,13 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
   late AnimationController _coinPopCtrl;
   late Animation<double> _coinPopAnim;
 
-  bool _rewardedAdClaimed = false;
+  bool get _rewardedAdClaimed => widget.game.levelRewardAdClaimed;
+  set _rewardedAdClaimed(bool v) => widget.game.levelRewardAdClaimed = v;
   bool _isTransitioning = false;
   bool _isClaimingReward = false;
 
-  bool _chestAdClaimed = false;
+  bool get _chestAdClaimed => widget.game.chestAdClaimed;
+  set _chestAdClaimed(bool v) => widget.game.chestAdClaimed = v;
   bool _isClaimingChest = false;
 
   @override
@@ -95,7 +97,9 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
   }
 
   void _onGameChanged() {
-    if (mounted) setState(() {});
+    // Once leaving, the provider is already loading the next board; don't
+    // redraw the closing dialog with that level's data.
+    if (mounted && !_isTransitioning) setState(() {});
   }
 
   @override
@@ -114,6 +118,12 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
 
     final g = widget.game;
     g.sound.playButtonTap();
+
+    // Daily Challenge: "RETURN TO MAP" goes Home (no replay loop).
+    if (g.daily) {
+      Navigator.of(context).pop('home');
+      return;
+    }
     final wasBoss = g.isBossLevelNow;
 
     // Paced interstitial ad check with resilient fallback
@@ -123,12 +133,12 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
       level: g.currentLevel,
       onDismissed: () {
         if (!mounted) return;
+        Navigator.of(context).pop('next');
         if (wasBoss) {
           g.nextStage();
         } else {
           g.nextLevel();
         }
-        Navigator.of(context).pop('next');
       },
     );
   }
@@ -211,7 +221,11 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
     // Resolve stage data
     final stageInfo = stageInfoFor(g.currentStage);
 
-    return Stack(
+    // System back must not close this dialog: GameScreen would just reopen
+    // it (the board is still solved). Players leave via NEXT or HOME.
+    return PopScope(
+      canPop: false,
+      child: Stack(
       alignment: Alignment.center,
       children: [
         // Confetti Fireworks
@@ -530,7 +544,7 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
                           const SizedBox(width: 8),
                           Text(
                             g.daily
-                                ? '+${g.levelRewardCoins} Daily Coins'
+                                ? (g.levelRewardCoins > 0 ? '+${g.levelRewardCoins} Daily Coins' : 'Daily reward already claimed')
                                 : (g.isBossLevelNow
                                     ? '+${g.levelRewardCoins} Boss Coins (2.5x)'
                                     : '+${g.levelRewardCoins} Coins Earned'),
@@ -715,6 +729,7 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
           ),
         ),
       ],
+    ),
     );
   }
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -17,10 +18,12 @@ void main() async {
     statusBarIconBrightness: Brightness.light,
   ));
 
+  // Word lists must be loaded before the first puzzle is generated.
+  await loadStageWordsAsset();
   final g = GameProvider();
   await g.load();
-  await loadStageWordsAsset();
-  await AdService().initialize();
+  // Don't hold the first frame on the ad SDK (slow/offline networks).
+  unawaited(AdService().initialize());
   runApp(ChangeNotifierProvider.value(value: g, child: const MyApp()));
 }
 

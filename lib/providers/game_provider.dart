@@ -77,6 +77,11 @@ class GameProvider extends ChangeNotifier {
   // the "2X COINS" rewarded ad doubles exactly this amount.
   int levelRewardCoins = 0;
 
+  // Whether this win's 2X COINS / 2X CHEST ads were already claimed. Kept
+  // here (not in the dialog) so reopening the dialog can't claim them again.
+  bool levelRewardAdClaimed = false;
+  bool chestAdClaimed = false;
+
   // Timer & Scoring
   int elapsedSeconds = 0;
   int get timeLeft => elapsedSeconds;
@@ -119,6 +124,7 @@ class GameProvider extends ChangeNotifier {
     coins = await storage.getCoins();
     hints = await storage.getHints();
     sound.isMuted = await storage.getSoundMuted();
+    sound.isBgmEnabled = await storage.getMusicEnabled();
     unlockedStage = await storage.getMaxUnlockedStage();
     currentStage = (await storage.getCurrentStage()).clamp(1, totalStages);
     final savedLevel = await storage.getCurrentLevel();
@@ -126,6 +132,20 @@ class GameProvider extends ChangeNotifier {
     currentLevel = isEndless ? savedLevel : savedLevel.clamp(1, levelsInStage(currentStage));
     progressStage = currentStage;
     progressLevel = currentLevel;
+
+    // Repair saves damaged by an older bug where the Daily Challenge reset
+    // the saved position to Stage 1 even though later stages were unlocked.
+    if (!isEndless && progressStage < unlockedStage) {
+      final stage = unlockedStage.clamp(1, totalStages);
+      var level = 1;
+      while (level < levelsInStage(stage) && await storage.getStars(stage, level) > 0) {
+        level++;
+      }
+      progressStage = currentStage = stage;
+      progressLevel = currentLevel = level;
+      await storage.setCurrentStage(stage);
+      await storage.setCurrentLevel(level);
+    }
     extraWordsCount = await storage.getExtraWordsCount();
     isDarkTheme = await storage.getDarkTheme();
     hapticsEnabled = await storage.getHapticsEnabled();
@@ -136,15 +156,21 @@ class GameProvider extends ChangeNotifier {
     final lastDaily = await storage.getDailyCompletedDate();
     isDailyCompletedToday = (lastDaily == todayStr);
     dailyStreak = await storage.getDailyStreak();
+    // A streak survives only if the last daily was today or yesterday.
+    final yesterdayStr = _dateStr(DateTime.now().subtract(const Duration(days: 1)));
+    if (lastDaily != todayStr && lastDaily != yesterdayStr && dailyStreak != 0) {
+      dailyStreak = 0;
+      await storage.setDailyStreak(0);
+    }
 
     await loadLevel(currentStage, currentLevel);
     notifyListeners();
   }
 
-  String _todayDateStr() {
-    final now = DateTime.now();
-    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-  }
+  String _todayDateStr() => _dateStr(DateTime.now());
+
+  String _dateStr(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   void toggleSound() {
     sound.toggleMute();
@@ -194,6 +220,8 @@ class GameProvider extends ChangeNotifier {
     newlyUnlockedStamp = null;
     chapterChestCoins = 0;
     levelRewardCoins = 0;
+    levelRewardAdClaimed = false;
+    chestAdClaimed = false;
     elapsedSeconds = 0;
     hintsUsedInPuzzle = 0;
     starsEarned = 0;
@@ -205,20 +233,35 @@ class GameProvider extends ChangeNotifier {
     resumeTimer();
   }
 
-  /// Stops the puzzle clock (e.g. while the Pause dialog is open).
+  /// True while GameScreen is on screen. The clocks only run then, so they
+  /// don't tick (and rebuild Home every second) while the player is on Home.
+  bool gameScreenActive = false;
+
+  /// True while the Pause dialog is open, so returning from the background
+  /// doesn't restart the clock behind the dialog.
+  bool userPaused = false;
+
+  /// Stops the puzzle clock and freezes the combo countdown (Pause dialog,
+  /// app backgrounded, or GameScreen closed).
   void pauseTimer() {
     _timer?.cancel();
     _timer = null;
+    _comboCountdownTimer?.cancel();
+    _comboCountdownTimer = null;
   }
 
-  /// Restarts the puzzle clock. No-op if it's already running (a Restart
-  /// from the Pause menu starts a fresh one) or the puzzle is finished.
+  /// Restarts the puzzle clock (and any frozen combo countdown). No-op if
+  /// already running, off the game screen, paused by the player, or solved.
   void resumeTimer() {
     if (_timer != null || puzzle == null || allFound) return;
+    if (!gameScreenActive || userPaused) return;
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
       elapsedSeconds++;
       notifyListeners();
     });
+    if (comboStreak > 0 && comboRemainingSeconds > 0 && _comboCountdownTimer == null) {
+      _runComboCountdown();
+    }
   }
 
   /// Load a specific (stage, level) pair from the 1,000-stage structure.
@@ -313,8 +356,12 @@ class GameProvider extends ChangeNotifier {
 
   /// Combo streak management
   void _startComboCountdown() {
-    _comboCountdownTimer?.cancel();
     comboRemainingSeconds = 25;
+    _runComboCountdown();
+  }
+
+  void _runComboCountdown() {
+    _comboCountdownTimer?.cancel();
     _comboCountdownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (comboRemainingSeconds > 0) {
         comboRemainingSeconds--;
@@ -353,8 +400,8 @@ class GameProvider extends ChangeNotifier {
 
         // Combo calculation
         final now = DateTime.now();
-        if (lastWordFoundTime != null &&
-            now.difference(lastWordFoundTime!).inSeconds <= 25) {
+        // The countdown is frozen while paused, so use it rather than wall time.
+        if (comboStreak > 0 && comboRemainingSeconds > 0) {
           comboStreak++;
         } else {
           comboStreak = 1;
@@ -436,6 +483,12 @@ class GameProvider extends ChangeNotifier {
     _timer = null;
     _comboCountdownTimer?.cancel();
 
+    // Snapshot the won board before any await: a fast NEXT tap can load
+    // the next level while the writes below are still in flight.
+    final wonDaily = daily;
+    final stage = currentStage;
+    final level = currentLevel;
+
     // Star calculation
     if (elapsedSeconds <= 45 && hintsUsedInPuzzle == 0) {
       starsEarned = 3;
@@ -445,69 +498,72 @@ class GameProvider extends ChangeNotifier {
       starsEarned = 1;
     }
 
-    if (daily) {
-      levelRewardCoins = 50;
-      coins += levelRewardCoins;
-      await storage.setCoins(coins);
-      isDailyCompletedToday = true;
-      dailyStreak += 1;
-      await storage.setDailyStreak(dailyStreak);
-      await storage.setDailyCompletedDate(_todayDateStr());
+    if (wonDaily) {
+      if (isDailyCompletedToday) {
+        // Replaying today's puzzle: no second reward or streak bump.
+        levelRewardCoins = 0;
+      } else {
+        levelRewardCoins = 50;
+        isDailyCompletedToday = true;
+        coins += levelRewardCoins;
+        await storage.setCoins(coins);
 
-      // Unlock Daily Scholar Stamp
-      const stampId = 'daily_champion';
-      final newlyUnlocked = await storage.unlockStamp(stampId);
-      if (newlyUnlocked) {
-        unlockedStamps.add(stampId);
-        newlyUnlockedStamp = allStamps.firstWhere((s) => s.id == stampId);
+        // Streak continues only if the last daily was solved yesterday.
+        final last = await storage.getDailyCompletedDate();
+        dailyStreak = (last == _dateStr(DateTime.now().subtract(const Duration(days: 1))))
+            ? dailyStreak + 1
+            : 1;
+        await storage.setDailyStreak(dailyStreak);
+        await storage.setDailyCompletedDate(_todayDateStr());
+
+        // Unlock Daily Scholar Stamp
+        const stampId = 'daily_champion';
+        final newlyUnlocked = await storage.unlockStamp(stampId);
+        if (newlyUnlocked) {
+          unlockedStamps.add(stampId);
+          newlyUnlockedStamp = allStamps.firstWhere((s) => s.id == stampId);
+        }
       }
     } else {
-      final boss = isBossLevel(currentStage, currentLevel);
+      final boss = isBossLevel(stage, level);
       const baseCoins = 25;
       levelRewardCoins = boss ? (baseCoins * 2.5).round() : baseCoins;
       coins += levelRewardCoins;
-      await storage.setCoins(coins);
-      await storage.setStars(currentStage, currentLevel, starsEarned);
 
+      // Persist progression first: it's the most important state to survive
+      // the app being closed right after a win.
       if (boss) {
-        // Persist progression FIRST and award it before anything else.
-        // This is the most important piece of state to survive the player
-        // quickly backgrounding/closing the app right after a win, so it
-        // must be the first disk write issued, not the last.
-        final nextStageNum = currentStage + 1;
-        if (currentStage < totalStages) {
-          if (nextStageNum > unlockedStage) {
-            unlockedStage = nextStageNum;
-            notifyListeners();
+        if (stage < totalStages) {
+          if (stage + 1 > unlockedStage) {
+            unlockedStage = stage + 1;
             await storage.setMaxUnlockedStage(unlockedStage);
           }
-          await _advanceProgress(nextStageNum, 1);
+          await _advanceProgress(stage + 1, 1);
         } else {
           // Stage 1,000's boss cleared: Endless Mode starts now, so a restart
           // (or Home → Play) resumes in Endless instead of replaying Stage 1,000.
           isEndless = true;
           await _advanceProgress(totalStages, levelsInStage(totalStages) + 1);
         }
-
-        // Check Chapter Milestone Stamp Unlock (every 50 stages, 20 total) —
-        // this comes with a Chapter Chest reward.
-        if (currentStage % stagesPerChapter == 0) {
-          final stampId = 'milestone_$currentStage';
-          final newlyUnlocked = await storage.unlockStamp(stampId);
-          if (newlyUnlocked) {
-            unlockedStamps.add(stampId);
-            newlyUnlockedStamp = allStamps.firstWhere((s) => s.id == stampId);
-
-            chapterChestCoins = 150;
-            coins += chapterChestCoins;
-            await storage.setCoins(coins);
-          }
-        }
       } else {
-        // Not the final level of this stage: immediately persist the next
-        // level so the win is never lost if the app is killed before
-        // "Next Level" is tapped.
-        await _advanceProgress(currentStage, currentLevel + 1);
+        await _advanceProgress(stage, level + 1);
+      }
+
+      await storage.setCoins(coins);
+      await storage.setStars(stage, level, starsEarned);
+
+      // Chapter Milestone Stamp (every 50 stages) comes with a Chapter Chest.
+      if (boss && stage % stagesPerChapter == 0) {
+        final stampId = 'milestone_$stage';
+        final newlyUnlocked = await storage.unlockStamp(stampId);
+        if (newlyUnlocked) {
+          unlockedStamps.add(stampId);
+          newlyUnlockedStamp = allStamps.firstWhere((s) => s.id == stampId);
+
+          chapterChestCoins = 150;
+          coins += chapterChestCoins;
+          await storage.setCoins(coins);
+        }
       }
     }
 

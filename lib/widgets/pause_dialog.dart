@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../providers/game_provider.dart';
 import '../services/sound_service.dart';
+import '../services/storage_service.dart';
 
 class PauseDialog extends StatefulWidget {
   final String title;
@@ -32,6 +33,7 @@ class PauseDialog extends StatefulWidget {
     try {
       game = context.read<GameProvider>();
     } catch (_) {}
+    game?.userPaused = true;
     game?.pauseTimer();
     try {
       await showDialog(
@@ -46,7 +48,8 @@ class PauseDialog extends StatefulWidget {
         ),
       );
     } finally {
-      game?.resumeTimer();
+      game?.userPaused = false;
+      game?.resumeTimer(); // no-op if the player exited to Home
     }
   }
 
@@ -110,6 +113,7 @@ class _PauseDialogState extends State<PauseDialog> {
                         setState(() {
                           _sound.toggleMusic();
                         });
+                        StorageService().setMusicEnabled(_sound.isBgmEnabled);
                         if (!_sound.isMuted) _sound.playButtonTap();
                       },
                     ),

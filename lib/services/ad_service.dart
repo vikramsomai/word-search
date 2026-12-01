@@ -145,6 +145,11 @@ class AdService {
       _interstitialRetryTimer = Timer(Duration(seconds: delaySeconds), () {
         _loadInterstitialAd();
       });
+    } else {
+      // Backoff exhausted (e.g. offline): keep trying every 2 minutes so the
+      // ad is ready again once the connection is back.
+      _interstitialRetryAttempts = 0;
+      _interstitialRetryTimer = Timer(const Duration(minutes: 2), _loadInterstitialAd);
     }
   }
 
@@ -186,6 +191,11 @@ class AdService {
       _rewardedRetryTimer = Timer(Duration(seconds: delaySeconds), () {
         _loadRewardedAd();
       });
+    } else {
+      // Backoff exhausted (e.g. offline): keep trying every 2 minutes so the
+      // ad is ready again once the connection is back.
+      _rewardedRetryAttempts = 0;
+      _rewardedRetryTimer = Timer(const Duration(minutes: 2), _loadRewardedAd);
     }
   }
 
@@ -249,13 +259,10 @@ class AdService {
     }
 
     _isShowingAd = true;
-    _lastInterstitialTime = DateTime.now();
-    _completedLevelsSinceLastAd = 0;
-    _nextAdThreshold = 3 + Random().nextInt(2); // re-randomize for next cycle
-    interstitialsShown++;
 
     // 1. Try displaying preloaded Google AdMob Interstitial
     if (_interstitialAd != null) {
+      _markInterstitialShown();
       final ad = _interstitialAd!;
       _interstitialAd = null;
 
@@ -293,10 +300,12 @@ class AdService {
     // Development builds only: real players must never see a fake ad.
     _loadInterstitialAd();
     if (kReleaseMode || !context.mounted) {
+      // Nothing shown: keep the pacing counters so the next level can try again.
       _isShowingAd = false;
       onDismissed();
       return;
     }
+    _markInterstitialShown();
 
     try {
       await showGeneralDialog(
@@ -315,6 +324,13 @@ class AdService {
       _isShowingAd = false;
       onDismissed();
     }
+  }
+
+  void _markInterstitialShown() {
+    _lastInterstitialTime = DateTime.now();
+    _completedLevelsSinceLastAd = 0;
+    _nextAdThreshold = 3 + Random().nextInt(2); // re-randomize for next cycle
+    interstitialsShown++;
   }
 
   // ── Rewarded Video Ad Mechanics ──
