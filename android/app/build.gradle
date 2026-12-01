@@ -31,7 +31,7 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "com.stellorin.wordsearch.puzzle"
-    compileSdk = 35
+    compileSdk = 36
     ndkVersion = "25.1.8937393"
 
     compileOptions {
@@ -46,7 +46,7 @@ android {
     defaultConfig {
         applicationId = "com.stellorin.wordsearch.puzzle"
         minSdk = 24 // Play automatic protection requires 24+
-        targetSdk = 35
+        targetSdk = 36 // Play requires API 36+
         versionCode = flutterVersionCode.toInteger()
         versionName = flutterVersionName
     }
