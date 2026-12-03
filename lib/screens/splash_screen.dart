@@ -115,15 +115,9 @@ class _SplashScreenState extends State<SplashScreen>
                       borderRadius: BorderRadius.circular(36),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF38BDF8).withOpacity(0.45),
-                          blurRadius: 36,
-                          spreadRadius: 4,
-                          offset: const Offset(0, 8),
-                        ),
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.5),
-                          blurRadius: 28,
-                          offset: const Offset(0, 16),
+                          color: Colors.black.withOpacity(0.35),
+                          blurRadius: 24,
+                          offset: const Offset(0, 12),
                         ),
                       ],
                     ),
@@ -135,7 +129,11 @@ class _SplashScreenState extends State<SplashScreen>
                         errorBuilder: (context, error, stackTrace) => Container(
                           color: const Color(0xFF1E3A8A),
                           child: const Center(
-                            child: Text('🔤', style: TextStyle(fontSize: 64)),
+                            child: Icon(
+                              Icons.grid_on_rounded,
+                              color: Colors.white,
+                              size: 64,
+                            ),
                           ),
                         ),
                       ),
@@ -160,34 +158,22 @@ class _SplashScreenState extends State<SplashScreen>
                         letterSpacing: 3,
                         shadows: [
                           Shadow(
-                            color: Colors.black.withOpacity(0.4),
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
-                          ),
-                          Shadow(
-                            color: const Color(0xFF38BDF8).withOpacity(0.6),
-                            blurRadius: 24,
-                            offset: const Offset(0, 0),
+                            color: Colors.black.withOpacity(0.35),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Text('✨ ', style: TextStyle(fontSize: 16)),
-                        Text(
-                          '100 PUZZLE ADVENTURES',
-                          style: GoogleFonts.fredoka(
-                            fontSize: 14,
-                            color: const Color(0xFFFDE047),
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 2,
-                          ),
-                        ),
-                        const Text(' ✨', style: TextStyle(fontSize: 16)),
-                      ],
+                    Text(
+                      '100 Puzzle Adventures',
+                      style: GoogleFonts.fredoka(
+                        fontSize: 15,
+                        color: const Color(0xFFFDE047),
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: 0.5,
+                      ),
                     ),
                   ],
                 ),
@@ -221,33 +207,20 @@ class _SplashScreenState extends State<SplashScreen>
                               widthFactor: val.clamp(0.01, 1.0),
                               child: Container(
                                 decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [
-                                      Color(0xFFFFB300),
-                                      Color(0xFF00E676),
-                                      Color(0xFF00E5FF),
-                                    ],
-                                  ),
+                                  color: const Color(0xFFFBBF24),
                                   borderRadius: BorderRadius.circular(10),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: const Color(0xFF00E5FF).withOpacity(0.6),
-                                      blurRadius: 10,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
                                 ),
                               ),
                             ),
                           ),
                           const SizedBox(height: 12),
                           Text(
-                            val < 0.95 ? 'Loading stages... $percent%' : 'Ready!',
+                            val < 0.95 ? 'Loading stages... $percent%' : 'Ready',
                             style: GoogleFonts.fredoka(
                               fontSize: 13,
                               color: Colors.white.withOpacity(0.85),
                               fontWeight: FontWeight.w500,
-                              letterSpacing: 1,
+                              letterSpacing: 0.4,
                             ),
                           ),
                         ],

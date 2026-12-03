@@ -225,17 +225,13 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFFFF6D00), Color(0xFFFF9100)],
-                        begin: Alignment.centerLeft,
-                        end: Alignment.centerRight,
-                      ),
-                      borderRadius: BorderRadius.circular(16),
+                      color: const Color(0xFFE65100),
+                      borderRadius: BorderRadius.circular(14),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFFFF6D00).withOpacity(0.4),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
+                          color: Colors.black.withOpacity(0.18),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
                         ),
                       ],
                     ),
@@ -244,15 +240,19 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                       children: [
                         Row(
                           children: [
-                            const Text('🔥', style: TextStyle(fontSize: 18)),
+                            const Icon(
+                              Icons.local_fire_department_rounded,
+                              color: Colors.white,
+                              size: 17,
+                            ),
                             const SizedBox(width: 6),
                             Text(
-                              'COMBO x${g.comboStreak}!',
+                              'Combo x${g.comboStreak}',
                               style: GoogleFonts.fredoka(
                                 fontSize: 14,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                                 color: Colors.white,
-                                letterSpacing: 0.5,
+                                letterSpacing: 0.2,
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -430,7 +430,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 8),
               Text(
-                'You have 0 free hints and less than ${GameProvider.hintCost} coins. Watch a quick sponsor video to get 1 Free Hint immediately!',
+                'You have 0 free hints and less than ${GameProvider.hintCost} coins. Watch a short video to get 1 Free Hint immediately.',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.nunito(
                   fontSize: 14,
@@ -466,7 +466,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         Navigator.of(dialogCtx).pop();
                         final earned = await AdService().showRewardedAd(
                           context,
-                          rewardDescription: 'Free Hint: Reveal Starting Letter 💡!',
+                          rewardDescription: 'Free Hint: Reveal Starting Letter',
                           onRewardEarned: () {
                             g.grantFreeHintAndActivate();
                           },

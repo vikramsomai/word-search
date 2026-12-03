@@ -348,7 +348,7 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
                     ),
                   ),
                   Text(
-                    g.daily ? 'Daily Puzzle Solved!' : stageInfo.displayName,
+                    g.daily ? 'Daily Puzzle Solved' : stageInfo.displayName,
                     style: GoogleFonts.nunito(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -373,12 +373,12 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
                         child: Column(
                           children: [
                             Text(
-                              'CHAPTER COMPLETE!',
+                              'Chapter Complete',
                               style: GoogleFonts.fredoka(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
                                 color: stamp.color,
-                                letterSpacing: 0.8,
+                                letterSpacing: 0.3,
                               ),
                             ),
                             const SizedBox(height: 10),
@@ -417,7 +417,7 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
                             const SizedBox(height: 10),
                             if (_chestAdClaimed)
                               Text(
-                                '2X CHEST BONUS CLAIMED!',
+                                '2x Chest Bonus Claimed',
                                 style: GoogleFonts.fredoka(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
@@ -472,12 +472,12 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'NEW STAMP UNLOCKED!',
+                                  'New Stamp Unlocked',
                                   style: GoogleFonts.fredoka(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
                                     color: stamp.color,
-                                    letterSpacing: 0.8,
+                                    letterSpacing: 0.3,
                                   ),
                                 ),
                                 Text(
@@ -658,7 +658,7 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
                           const Icon(Icons.check_circle_rounded, color: Color(0xFF00C853), size: 16),
                           const SizedBox(width: 6),
                           Text(
-                            '2X BONUS COINS CLAIMED!',
+                            '2x Bonus Coins Claimed',
                             style: GoogleFonts.fredoka(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
@@ -708,18 +708,33 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
                         ),
                         elevation: 6,
                       ),
-                      child: Text(
-                        g.daily
-                            ? 'RETURN TO MAP'
-                            : (g.isBossLevelNow
-                                ? (g.currentStage >= totalStages ? 'ENTER ENDLESS MODE 🏆' : 'NEXT STAGE ➔')
-                                : 'NEXT LEVEL ➔'),
-                        style: GoogleFonts.fredoka(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                          letterSpacing: 0.5,
-                        ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            g.daily
+                                ? 'Return to Map'
+                                : (g.isBossLevelNow
+                                    ? (g.currentStage >= totalStages ? 'Enter Endless Mode' : 'Next Stage')
+                                    : 'Next Level'),
+                            style: GoogleFonts.fredoka(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                          if (!g.daily) ...[
+                            const SizedBox(width: 6),
+                            Icon(
+                              g.isBossLevelNow && g.currentStage >= totalStages
+                                  ? Icons.emoji_events_rounded
+                                  : Icons.arrow_forward_rounded,
+                              color: Colors.white,
+                              size: 18,
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),

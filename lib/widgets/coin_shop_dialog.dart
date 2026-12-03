@@ -38,12 +38,12 @@ class _CoinShopDialogState extends State<CoinShopDialog> {
     try {
       final success = await AdService().showRewardedAd(
         context,
-        rewardDescription: 'Free Coins: Claim +30 Coins!',
+        rewardDescription: 'Free Coins: +30 Coins',
         onRewardEarned: () {
           widget.game.addCoins(30);
           if (mounted) {
             setState(() {
-              _statusMessage = '+30 Free Coins added to your balance!';
+              _statusMessage = '+30 Free Coins added to your balance.';
               _statusIsSuccess = true;
             });
           }

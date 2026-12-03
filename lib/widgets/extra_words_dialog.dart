@@ -61,7 +61,7 @@ class ExtraWordsDialog extends StatelessWidget {
                 ],
               ),
               alignment: Alignment.center,
-              child: const Text('📖', style: TextStyle(fontSize: 38)),
+              child: const Icon(Icons.menu_book_rounded, color: Colors.white, size: 34),
             ),
 
             const SizedBox(height: 18),
@@ -79,7 +79,7 @@ class ExtraWordsDialog extends StatelessWidget {
 
             // Description
             Text(
-              'Find valid bonus words hidden in the grid that aren\'t on the target list!',
+              'Find valid bonus words hidden in the grid that aren\'t on the target list.',
               textAlign: TextAlign.center,
               style: GoogleFonts.nunito(
                 fontSize: 14,

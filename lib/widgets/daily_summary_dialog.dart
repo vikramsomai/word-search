@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../providers/game_provider.dart';
+import 'coin_icon.dart';
 
 /// Spoiler-free Daily Result Summary Card with Share action.
 class DailySummaryDialog extends StatelessWidget {
@@ -134,15 +135,15 @@ class DailySummaryDialog extends StatelessWidget {
               child: const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('📅', style: TextStyle(fontSize: 16)),
+                  Icon(Icons.calendar_today_rounded, size: 14, color: Color(0xFF10B981)),
                   SizedBox(width: 6),
                   Text(
-                    'DAILY CHALLENGE SOLVED',
+                    'Daily Challenge Solved',
                     style: TextStyle(
                       color: Color(0xFF10B981),
                       fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.8,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.2,
                     ),
                   ),
                 ],
@@ -151,11 +152,11 @@ class DailySummaryDialog extends StatelessWidget {
             const SizedBox(height: 14),
 
             Text(
-              'Brilliant Performance!',
+              'Daily Challenge Complete',
               style: TextStyle(
                 color: titleColor,
                 fontSize: 22,
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w800,
               ),
             ),
             const SizedBox(height: 4),
@@ -177,25 +178,37 @@ class DailySummaryDialog extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
                   _MetricItem(
-                    emoji: '⏱️',
+                    iconWidget: Icon(
+                      Icons.timer_rounded,
+                      size: 18,
+                      color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                    ),
                     label: 'Time',
                     value: _formatTime(game.elapsedSeconds),
                     isDark: isDark,
                   ),
                   _MetricItem(
-                    emoji: '🔥',
+                    iconWidget: const Icon(
+                      Icons.local_fire_department_rounded,
+                      size: 18,
+                      color: Color(0xFFF97316),
+                    ),
                     label: 'Streak',
                     value: '${game.dailyStreak}d',
                     isDark: isDark,
                   ),
                   _MetricItem(
-                    emoji: '💡',
+                    iconWidget: const Icon(
+                      Icons.lightbulb_rounded,
+                      size: 18,
+                      color: Color(0xFFF59E0B),
+                    ),
                     label: 'Hints',
                     value: '${game.hintsUsedInPuzzle}',
                     isDark: isDark,
                   ),
                   _MetricItem(
-                    emoji: '🪙',
+                    iconWidget: const CoinIcon(size: 18),
                     label: 'Reward',
                     value: '+50',
                     isDark: isDark,
@@ -207,12 +220,12 @@ class DailySummaryDialog extends StatelessWidget {
 
             // Spoiler-Free Word Match Matrix
             Text(
-              'WORD PATTERN (NO SPOILERS)',
+              'Word Pattern (Spoiler-Free)',
               style: TextStyle(
                 color: subColor,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.6,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.2,
               ),
             ),
             const SizedBox(height: 10),
@@ -317,13 +330,13 @@ class DailySummaryDialog extends StatelessWidget {
 }
 
 class _MetricItem extends StatelessWidget {
-  final String emoji;
+  final Widget iconWidget;
   final String label;
   final String value;
   final bool isDark;
 
   const _MetricItem({
-    required this.emoji,
+    required this.iconWidget,
     required this.label,
     required this.value,
     required this.isDark,
@@ -333,7 +346,7 @@ class _MetricItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Text(emoji, style: const TextStyle(fontSize: 18)),
+        iconWidget,
         const SizedBox(height: 4),
         Text(
           value,
