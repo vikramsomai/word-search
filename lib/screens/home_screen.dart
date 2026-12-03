@@ -207,6 +207,57 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
 
+              // ── Daily Streak Pill (bottom-left above dock) ──
+              if (g.dailyStreak > 0)
+                Positioned(
+                  bottom: 92,
+                  left: 20,
+                  child: GestureDetector(
+                    onTap: () {
+                      g.sound.playButtonTap();
+                      g.loadLevel(1, 1, dailyMode: true);
+                      Navigator.of(context).push(slideRoute(const GameScreen()));
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                          width: 1.5,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(isDark ? 0.35 : 0.08),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.local_fire_department_rounded,
+                            color: Color(0xFFF59E0B),
+                            size: 16,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            '${g.dailyStreak}d Streak',
+                            style: GoogleFonts.fredoka(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: isDark ? Colors.white : const Color(0xFF0F172A),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
               // ── "Jump to Current" floating button ──
               Positioned(
                 bottom: 92,
@@ -364,23 +415,47 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           if (!isDailyDone)
                             Positioned(
-                              top: -4,
-                              right: -4,
+                              top: -3,
+                              right: -3,
                               child: Container(
-                                width: 18,
-                                height: 18,
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFFFF1744),
+                                width: 12,
+                                height: 12,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFF1744),
                                   shape: BoxShape.circle,
+                                  border: Border.all(color: Colors.white, width: 1.5),
                                 ),
-                                alignment: Alignment.center,
-                                child: const Text(
-                                  '!',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white,
-                                  ),
+                              ),
+                            )
+                          else if (g.dailyStreak > 0)
+                            Positioned(
+                              top: -6,
+                              right: -6,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF59E0B),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: Colors.white, width: 1.5),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.local_fire_department_rounded,
+                                      size: 10,
+                                      color: Colors.white,
+                                    ),
+                                    const SizedBox(width: 1),
+                                    Text(
+                                      '${g.dailyStreak}',
+                                      style: const TextStyle(
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w800,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),

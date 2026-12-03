@@ -45,7 +45,10 @@ class DailySummaryDialog extends StatelessWidget {
       }
     }
     buffer.writeln('');
-    buffer.writeln('Solved all $wordCount words! Play Word Search offline!');
+    buffer.writeln('Solved all $wordCount words offline in Word Search.');
+    buffer.writeln(
+      'Play Word Search: Puzzle Game: https://play.google.com/store/apps/details?id=com.stellorin.wordsearch.puzzle',
+    );
     return buffer.toString();
   }
 
@@ -54,7 +57,7 @@ class DailySummaryDialog extends StatelessWidget {
     try {
       await Share.share(
         shareText,
-        subject: 'My Word Search Daily Challenge Result!',
+        subject: 'Word Search Daily Challenge Result',
       );
     } catch (_) {
       // Safe fallback to system clipboard if share sheet fails
@@ -62,7 +65,7 @@ class DailySummaryDialog extends StatelessWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Result copied to clipboard! Paste and share anywhere.'),
+            content: Text('Result copied to clipboard. Paste and share anywhere.'),
             backgroundColor: Color(0xFF10B981),
             duration: Duration(seconds: 3),
           ),
@@ -164,7 +167,39 @@ class DailySummaryDialog extends StatelessWidget {
               'Here is your spoiler-free summary card',
               style: TextStyle(color: subColor, fontSize: 13),
             ),
-            const SizedBox(height: 18),
+            if (game.dailyStreakMilestoneLabel.isNotEmpty && game.dailyStreakBonusCoins > 0) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF59E0B).withOpacity(0.16),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: const Color(0xFFF59E0B).withOpacity(0.45),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.local_fire_department_rounded,
+                      size: 15,
+                      color: Color(0xFFF59E0B),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      '${game.dailyStreakMilestoneLabel} (+${game.dailyStreakBonusCoins} Coins)',
+                      style: const TextStyle(
+                        color: Color(0xFFF59E0B),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
 
             // Metrics Row
             Container(
@@ -210,7 +245,7 @@ class DailySummaryDialog extends StatelessWidget {
                   _MetricItem(
                     iconWidget: const CoinIcon(size: 18),
                     label: 'Reward',
-                    value: '+50',
+                    value: '+${game.levelRewardCoins}',
                     isDark: isDark,
                   ),
                 ],

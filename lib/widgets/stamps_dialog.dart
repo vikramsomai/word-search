@@ -204,7 +204,7 @@ class _StampCard extends StatelessWidget {
               ),
             ),
             child: isUnlocked
-                ? Text(stamp.emoji, style: const TextStyle(fontSize: 24))
+                ? Icon(stamp.icon, size: 24, color: stamp.color)
                 : Icon(Icons.lock_rounded, size: 20, color: subColor),
           ),
           const SizedBox(width: 14),
@@ -234,7 +234,7 @@ class _StampCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: const Text(
-                          'UNLOCKED',
+                          'Unlocked',
                           style: TextStyle(
                             color: Color(0xFF10B981),
                             fontSize: 10,

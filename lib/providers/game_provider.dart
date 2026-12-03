@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:in_app_review/in_app_review.dart';
+import '../data/customization_catalog.dart';
 import '../data/stage_catalog.dart';
 import '../data/stages_data.dart';
 import '../models/stamp_item.dart';
@@ -92,29 +94,34 @@ class GameProvider extends ChangeNotifier {
   // Daily Challenge
   int dailyStreak = 0;
   bool isDailyCompletedToday = false;
+  int dailyStreakBonusCoins = 0;
+  bool hasRequestedReview = false;
+
+  // Board Palette & Swipe Trail Customization
+  Set<String> unlockedBoardPalettes = {'classic'};
+  String selectedBoardPaletteId = 'classic';
+  Set<String> unlockedSwipeTrails = {'capsule'};
+  String selectedSwipeTrailId = 'capsule';
+
+  BoardPalette get activeBoardPalette => boardPaletteById(selectedBoardPaletteId);
+  SwipeTrailStyle get activeSwipeTrail => swipeTrailById(selectedSwipeTrailId);
+
+  String get dailyStreakMilestoneLabel {
+    if (dailyStreak <= 0) return '';
+    if (dailyStreak % 7 == 0) return '$dailyStreak-Day Streak Milestone';
+    if (dailyStreak % 3 == 0) return '$dailyStreak-Day Streak Milestone';
+    return '';
+  }
 
   // Active Hint Indicator
   int? highlightedHintIndex;
   Timer? _hintTimer;
 
-  // High-craft vibrant pastel color mapping for solved words
-  static const List<Color> wordColors = [
-    Color(0xFFFF6B6B), // Coral Red
-    Color(0xFF4ECDC4), // Turquoise
-    Color(0xFFFFD166), // Warm Yellow
-    Color(0xFF6B5B95), // Purple
-    Color(0xFF88D49E), // Mint Green
-    Color(0xFF1A936F), // Deep Sea
-    Color(0xFFF38181), // Soft Pink
-    Color(0xFF3B82F6), // Blue
-    Color(0xFFF97316), // Orange
-    Color(0xFF10B981), // Emerald
-  ];
-
   Color getColorForWord(String word) {
-    if (puzzle == null) return wordColors[0];
+    final paletteColors = activeBoardPalette.wordColors;
+    if (puzzle == null) return paletteColors[0];
     final idx = puzzle!.wordList.indexOf(word);
-    return wordColors[(idx >= 0 ? idx : 0) % wordColors.length];
+    return paletteColors[(idx >= 0 ? idx : 0) % paletteColors.length];
   }
 
   /// Initialize state from persistent storage
@@ -151,6 +158,17 @@ class GameProvider extends ChangeNotifier {
     hapticsEnabled = await storage.getHapticsEnabled();
     isRiddleMode = await storage.getRiddleMode();
     unlockedStamps = await storage.getUnlockedStamps();
+    unlockedBoardPalettes = await storage.getUnlockedBoardPalettes();
+    selectedBoardPaletteId = await storage.getSelectedBoardPalette();
+    if (!unlockedBoardPalettes.contains(selectedBoardPaletteId)) {
+      selectedBoardPaletteId = 'classic';
+    }
+    unlockedSwipeTrails = await storage.getUnlockedSwipeTrails();
+    selectedSwipeTrailId = await storage.getSelectedSwipeTrail();
+    if (!unlockedSwipeTrails.contains(selectedSwipeTrailId)) {
+      selectedSwipeTrailId = 'capsule';
+    }
+    hasRequestedReview = await storage.getHasRequestedReview();
 
     final todayStr = _todayDateStr();
     final lastDaily = await storage.getDailyCompletedDate();
@@ -209,6 +227,50 @@ class GameProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Equips an unlocked board palette or purchases and equips it using coins.
+  Future<bool> selectOrBuyBoardPalette(String id) async {
+    final palette = boardPaletteById(id);
+    if (unlockedBoardPalettes.contains(palette.id)) {
+      selectedBoardPaletteId = palette.id;
+      await storage.setSelectedBoardPalette(palette.id);
+      sound.playButtonTap();
+      notifyListeners();
+      return true;
+    }
+    if (coins < palette.cost) return false;
+    coins -= palette.cost;
+    unlockedBoardPalettes = {...unlockedBoardPalettes, palette.id};
+    selectedBoardPaletteId = palette.id;
+    await storage.setCoins(coins);
+    await storage.unlockBoardPalette(palette.id);
+    await storage.setSelectedBoardPalette(palette.id);
+    sound.playCoin();
+    notifyListeners();
+    return true;
+  }
+
+  /// Equips an unlocked swipe trail or purchases and equips it using coins.
+  Future<bool> selectOrBuySwipeTrail(String id) async {
+    final trail = swipeTrailById(id);
+    if (unlockedSwipeTrails.contains(trail.id)) {
+      selectedSwipeTrailId = trail.id;
+      await storage.setSelectedSwipeTrail(trail.id);
+      sound.playButtonTap();
+      notifyListeners();
+      return true;
+    }
+    if (coins < trail.cost) return false;
+    coins -= trail.cost;
+    unlockedSwipeTrails = {...unlockedSwipeTrails, trail.id};
+    selectedSwipeTrailId = trail.id;
+    await storage.setCoins(coins);
+    await storage.unlockSwipeTrail(trail.id);
+    await storage.setSelectedSwipeTrail(trail.id);
+    sound.playCoin();
+    notifyListeners();
+    return true;
+  }
+
   /// Shared puzzle/session state reset used whenever a new board is loaded.
   void _resetPuzzleState() {
     foundWords.clear();
@@ -220,6 +282,7 @@ class GameProvider extends ChangeNotifier {
     newlyUnlockedStamp = null;
     chapterChestCoins = 0;
     levelRewardCoins = 0;
+    dailyStreakBonusCoins = 0;
     levelRewardAdClaimed = false;
     chestAdClaimed = false;
     elapsedSeconds = 0;
@@ -502,12 +565,8 @@ class GameProvider extends ChangeNotifier {
       if (isDailyCompletedToday) {
         // Replaying today's puzzle: no second reward or streak bump.
         levelRewardCoins = 0;
+        dailyStreakBonusCoins = 0;
       } else {
-        levelRewardCoins = 50;
-        isDailyCompletedToday = true;
-        coins += levelRewardCoins;
-        await storage.setCoins(coins);
-
         // Streak continues only if the last daily was solved yesterday.
         final last = await storage.getDailyCompletedDate();
         dailyStreak = (last == _dateStr(DateTime.now().subtract(const Duration(days: 1))))
@@ -515,6 +574,14 @@ class GameProvider extends ChangeNotifier {
             : 1;
         await storage.setDailyStreak(dailyStreak);
         await storage.setDailyCompletedDate(_todayDateStr());
+
+        dailyStreakBonusCoins = (dailyStreak >= 7 && dailyStreak % 7 == 0)
+            ? 50
+            : ((dailyStreak >= 3 && dailyStreak % 3 == 0) ? 20 : 0);
+        levelRewardCoins = 50 + dailyStreakBonusCoins;
+        isDailyCompletedToday = true;
+        coins += levelRewardCoins;
+        await storage.setCoins(coins);
 
         // Unlock Daily Scholar Stamp
         const stampId = 'daily_champion';
@@ -565,10 +632,29 @@ class GameProvider extends ChangeNotifier {
           await storage.setCoins(coins);
         }
       }
+
+      // Smart In-App Review: ask at most once after clearing a positive milestone
+      if (boss && (stage == 5 || stage == 50) && !hasRequestedReview) {
+        _maybeRequestInAppReview();
+      }
     }
 
     sound.playLevelWin();
     notifyListeners();
+  }
+
+  Future<void> _maybeRequestInAppReview() async {
+    if (hasRequestedReview) return;
+    hasRequestedReview = true;
+    await storage.setHasRequestedReview(true);
+    try {
+      final reviewer = InAppReview.instance;
+      if (await reviewer.isAvailable()) {
+        await reviewer.requestReview();
+      }
+    } catch (_) {
+      // Ignore on unsupported platforms or test bindings.
+    }
   }
 
   void clearNewlyUnlockedStamp() {

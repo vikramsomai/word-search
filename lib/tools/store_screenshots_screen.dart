@@ -530,7 +530,7 @@ Widget _stageNode(int n, String emoji, Color color, bool milestone) {
 // stages with milestone crowns every 10th stage, and fully offline play.
 
 _MarketingSlide _slide1() => _MarketingSlide(
-      headline: 'ONE WORD LEFT!',
+      headline: 'One Word Left',
       subhook: 'Can you spot the last word?',
       sceneBuilder: () => Container(
         color: const Color(0xFF0F172A),
@@ -555,7 +555,7 @@ _MarketingSlide _slide1() => _MarketingSlide(
     );
 
 _MarketingSlide _slide2() => _MarketingSlide(
-      headline: 'GUESS BY THE CLUE',
+      headline: 'Guess By The Clue',
       subhook: 'Riddle Mode turns clues into words',
       sceneBuilder: () => Container(
         color: const Color(0xFF0F172A),
@@ -615,7 +615,7 @@ _MarketingSlide _slide2() => _MarketingSlide(
     );
 
 _MarketingSlide _slide3() => _MarketingSlide(
-      headline: 'STUCK? GRAB A HINT',
+      headline: 'Stuck? Grab a Hint',
       subhook: 'Hints • Extra Words • Daily Coins',
       sceneBuilder: () => Container(
         color: const Color(0xFF0F172A),
@@ -632,7 +632,7 @@ _MarketingSlide _slide3() => _MarketingSlide(
     );
 
 _MarketingSlide _slide4() => _MarketingSlide(
-      headline: '100 STAGES TO CONQUER',
+      headline: '100 Stages to Conquer',
       subhook: 'Earn coins • Unlock milestone stars',
       sceneBuilder: () => Container(
         color: const Color(0xFF0F172A),
@@ -675,7 +675,7 @@ _MarketingSlide _slide4() => _MarketingSlide(
     );
 
 _MarketingSlide _slide5() => _MarketingSlide(
-      headline: 'PLAY OFFLINE ANYWHERE',
+      headline: 'Play Offline Anywhere',
       subhook: 'Fast, smooth & zero lag',
       sceneBuilder: () => Container(
         color: const Color(0xFF0F172A),

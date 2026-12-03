@@ -338,9 +338,11 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
                   Text(
                     g.daily
                         ? 'Daily Challenge'
-                        : (g.isBossLevelNow
-                            ? 'Stage ${stageInfo.stageNumber}'
-                            : 'Stage ${stageInfo.stageNumber} · Level ${g.currentLevel}/${stageInfo.levelsCount}'),
+                        : (g.isEndless
+                            ? 'Endless · Level ${g.currentLevel}'
+                            : (g.isBossLevelNow
+                                ? 'Stage ${stageInfo.stageNumber}'
+                                : 'Stage ${stageInfo.stageNumber} · Level ${g.currentLevel}/${stageInfo.levelsCount}')),
                     style: GoogleFonts.fredoka(
                       fontSize: 26,
                       fontWeight: FontWeight.w700,
@@ -348,7 +350,9 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
                     ),
                   ),
                   Text(
-                    g.daily ? 'Daily Puzzle Solved' : stageInfo.displayName,
+                    g.daily
+                        ? 'Daily Puzzle Solved'
+                        : (g.isEndless ? 'Mastery Mode' : stageInfo.displayName),
                     style: GoogleFonts.nunito(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -465,7 +469,7 @@ class _LevelCompleteDialogState extends State<LevelCompleteDialog>
                       ),
                       child: Row(
                         children: [
-                          Text(stamp.emoji, style: const TextStyle(fontSize: 28)),
+                          Icon(stamp.icon, size: 28, color: stamp.color),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Column(

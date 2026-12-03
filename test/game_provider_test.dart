@@ -118,4 +118,62 @@ void main() {
 
     game.dispose();
   });
+
+  test('Board palettes and swipe trails can be purchased, equipped, and persisted', () async {
+    final game = GameProvider();
+    await game.load();
+    game.coins = 300;
+
+    expect(game.activeBoardPalette.id, 'classic');
+    expect(game.activeSwipeTrail.id, 'capsule');
+
+    // Purchase Forest Sage palette (150 coins)
+    final boughtPalette = await game.selectOrBuyBoardPalette('forest_sage');
+    expect(boughtPalette, true);
+    expect(game.coins, 150);
+    expect(game.selectedBoardPaletteId, 'forest_sage');
+    expect(await game.storage.getSelectedBoardPalette(), 'forest_sage');
+
+    // Purchase Gradient Ribbon swipe trail (100 coins)
+    final boughtTrail = await game.selectOrBuySwipeTrail('gradient_ribbon');
+    expect(boughtTrail, true);
+    expect(game.coins, 50);
+    expect(game.selectedSwipeTrailId, 'gradient_ribbon');
+    expect(await game.storage.getSelectedSwipeTrail(), 'gradient_ribbon');
+
+    // Insufficient coins prevents purchase
+    final failedPalette = await game.selectOrBuyBoardPalette('deep_ocean');
+    expect(failedPalette, false);
+    expect(game.selectedBoardPaletteId, 'forest_sage');
+
+    game.dispose();
+  });
+
+  test('Daily Challenge awards streak milestone bonus on 3-day streak', () async {
+    final yesterday = DateTime.now().subtract(const Duration(days: 1));
+    final yStr =
+        '${yesterday.year}-${yesterday.month.toString().padLeft(2, '0')}-${yesterday.day.toString().padLeft(2, '0')}';
+    SharedPreferences.setMockInitialValues({
+      'sound_muted': true,
+      'daily_date': yStr,
+      'daily_streak': 2,
+    });
+
+    final game = GameProvider();
+    await game.load();
+    await game.loadLevel(1, 1, dailyMode: true);
+
+    for (final w in game.puzzle!.words) {
+      game.updateSelection(w.indices);
+      game.checkSelection();
+    }
+
+    await Future.delayed(const Duration(milliseconds: 50));
+    expect(game.dailyStreak, 3);
+    expect(game.dailyStreakBonusCoins, 20);
+    expect(game.levelRewardCoins, 70);
+    expect(game.dailyStreakMilestoneLabel, '3-Day Streak Milestone');
+
+    game.dispose();
+  });
 }

@@ -236,6 +236,7 @@ class _WordGridState extends State<WordGrid> with TickerProviderStateMixin {
     if (p == null) return const SizedBox.shrink();
     final size = p.size;
     final isDark = widget.game.isDarkTheme;
+    final palette = widget.game.activeBoardPalette;
 
     return LayoutBuilder(
       builder: (ctx, cons) {
@@ -255,10 +256,10 @@ class _WordGridState extends State<WordGrid> with TickerProviderStateMixin {
             width: boardSize,
             height: boardSize,
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF111C33) : Colors.white,
+              color: isDark ? palette.darkBoardBg : palette.lightBoardBg,
               borderRadius: BorderRadius.circular(22),
               border: Border.all(
-                color: isDark ? const Color(0xFF24365D) : const Color(0xFFE2E8F0),
+                color: isDark ? palette.darkBorder : palette.lightBorder,
                 width: 2.0,
               ),
               boxShadow: [
@@ -368,18 +369,19 @@ class GridPainter extends CustomPainter {
     final tp = TextPainter(textDirection: TextDirection.ltr);
 
     // 1. Draw tile slots for clear board structure
+    final palette = game.activeBoardPalette;
     final tilePaint = Paint()
       ..color = isDark
-          ? const Color(0xFF1B2945).withOpacity(0.85)
-          : const Color(0xFFF1F5F9)
+          ? palette.darkTileBg.withOpacity(0.88)
+          : palette.lightTileBg
       ..style = PaintingStyle.fill;
 
     // Softened, low-contrast border so tiles read as a quiet background
     // texture and the letters are what the eye lands on.
     final tileBorderPaint = Paint()
       ..color = isDark
-          ? const Color(0xFF2A3D63).withOpacity(0.28)
-          : const Color(0xFFE2E8F0).withOpacity(0.55)
+          ? palette.darkBorder.withOpacity(0.42)
+          : palette.lightBorder.withOpacity(0.65)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
 
@@ -429,7 +431,7 @@ class GridPainter extends CustomPainter {
       canvas.drawLine(startOffset, endOffset, strokePaint);
     }
 
-    // 3. Draw Active Drag Selection Capsule with Animated Electric Glow Pulse
+    // 3. Draw Active Drag Selection Capsule with Custom Swipe Trail Style
     if (startRow != null && startCol != null && endRow != null && endCol != null) {
       final startOffset = Offset(
         (startCol! + 0.5) * cellSize,
@@ -440,31 +442,54 @@ class GridPainter extends CustomPainter {
         (endRow! + 0.5) * cellSize,
       );
 
-      final activeColor = isDark ? const Color(0xFF00B0FF) : const Color(0xFF2563EB);
+      final trail = game.activeSwipeTrail;
+      final activeColor = trail.primaryColor(isDark);
 
       // Outer animated pulse halo
       final pulseHalo = Paint()
-        ..color = activeColor.withOpacity(0.20 + 0.18 * pulseProgress)
+        ..color = activeColor.withOpacity(0.18 + 0.16 * pulseProgress)
         ..strokeWidth = cellSize * (0.84 + 0.08 * pulseProgress)
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke;
       canvas.drawLine(startOffset, endOffset, pulseHalo);
 
-      // Main drag capsule body
+      // Main drag capsule body (supports solid, ribbon, or gradient beam)
       final dragPaint = Paint()
-        ..color = activeColor.withOpacity(0.85)
-        ..strokeWidth = cellSize * 0.78
+        ..strokeWidth = cellSize * (trail.isRibbon ? 0.68 : 0.78)
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke;
+
+      if (trail.isGradient && trail.secondaryColor != null && startOffset != endOffset) {
+        dragPaint.shader = LinearGradient(
+          colors: [activeColor.withOpacity(0.9), trail.secondaryColor!.withOpacity(0.9)],
+        ).createShader(Rect.fromPoints(startOffset, endOffset));
+      } else {
+        dragPaint.color = activeColor.withOpacity(0.86);
+      }
       canvas.drawLine(startOffset, endOffset, dragPaint);
 
-      // Bright inner glass reflection line
+      // Inner accent / sheen line
+      final innerColor = trail.secondaryColor ?? Colors.white;
       final dragBorder = Paint()
-        ..color = Colors.white.withOpacity(0.65 + 0.25 * pulseProgress)
-        ..strokeWidth = 2.5
+        ..color = innerColor.withOpacity(trail.isRibbon ? 0.85 : (0.60 + 0.25 * pulseProgress))
+        ..strokeWidth = trail.isRibbon ? 3.0 : 2.5
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke;
       canvas.drawLine(startOffset, endOffset, dragBorder);
+
+      // Subtle animated sparkle accents along the Sparkle Path trail
+      if (trail.hasSparkles && startOffset != endOffset) {
+        final sparklePaint = Paint()
+          ..color = Colors.white.withOpacity(0.55 + 0.35 * pulseProgress)
+          ..style = PaintingStyle.fill;
+        for (int i = 0; i < 4; i++) {
+          final frac = ((i + 0.5) / 4.0 + pulseProgress * 0.12) % 1.0;
+          final sx = startOffset.dx + (endOffset.dx - startOffset.dx) * frac;
+          final sy = startOffset.dy + (endOffset.dy - startOffset.dy) * frac;
+          final r = cellSize * (0.06 + 0.03 * sin((pulseProgress + i * 0.25) * pi));
+          canvas.drawCircle(Offset(sx, sy), r.abs(), sparklePaint);
+        }
+      }
     }
 
     // 4. Draw Hint Highlight (Noticeably pulsing golden target cell with expanding halo)

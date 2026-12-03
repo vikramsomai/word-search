@@ -17,6 +17,11 @@ class StorageService {
   static const _highestUnlockedLevelInMaxStage = 'highest_unlocked_level_in_max_stage';
   static const _hapticsEnabled = 'haptics_enabled';
   static const _schemaV2Migrated = 'schema_v2_migrated';
+  static const _unlockedBoardPalettes = 'unlocked_board_palettes';
+  static const _selectedBoardPalette = 'selected_board_palette';
+  static const _unlockedSwipeTrails = 'unlocked_swipe_trails';
+  static const _selectedSwipeTrail = 'selected_swipe_trail';
+  static const _hasRequestedReview = 'has_requested_in_app_review';
 
   Future<int> getCoins() async =>
       (await SharedPreferences.getInstance()).getInt(_coins) ?? 100;
@@ -157,6 +162,55 @@ class StorageService {
 
   Future<void> setHapticsEnabled(bool enabled) async =>
       (await SharedPreferences.getInstance()).setBool(_hapticsEnabled, enabled);
+
+  /// Board Palette & Swipe Trail Customization Persistence
+  Future<Set<String>> getUnlockedBoardPalettes() async {
+    final list = (await SharedPreferences.getInstance())
+            .getStringList(_unlockedBoardPalettes) ??
+        const ['classic'];
+    return {'classic', ...list};
+  }
+
+  Future<void> unlockBoardPalette(String id) async {
+    final p = await SharedPreferences.getInstance();
+    final set = <String>{'classic', ...(p.getStringList(_unlockedBoardPalettes) ?? const <String>[])};
+    if (set.add(id)) {
+      await p.setStringList(_unlockedBoardPalettes, set.toList());
+    }
+  }
+
+  Future<String> getSelectedBoardPalette() async =>
+      (await SharedPreferences.getInstance()).getString(_selectedBoardPalette) ?? 'classic';
+
+  Future<void> setSelectedBoardPalette(String id) async =>
+      (await SharedPreferences.getInstance()).setString(_selectedBoardPalette, id);
+
+  Future<Set<String>> getUnlockedSwipeTrails() async {
+    final list = (await SharedPreferences.getInstance())
+            .getStringList(_unlockedSwipeTrails) ??
+        const ['capsule'];
+    return {'capsule', ...list};
+  }
+
+  Future<void> unlockSwipeTrail(String id) async {
+    final p = await SharedPreferences.getInstance();
+    final set = <String>{'capsule', ...(p.getStringList(_unlockedSwipeTrails) ?? const <String>[])};
+    if (set.add(id)) {
+      await p.setStringList(_unlockedSwipeTrails, set.toList());
+    }
+  }
+
+  Future<String> getSelectedSwipeTrail() async =>
+      (await SharedPreferences.getInstance()).getString(_selectedSwipeTrail) ?? 'capsule';
+
+  Future<void> setSelectedSwipeTrail(String id) async =>
+      (await SharedPreferences.getInstance()).setString(_selectedSwipeTrail, id);
+
+  Future<bool> getHasRequestedReview() async =>
+      (await SharedPreferences.getInstance()).getBool(_hasRequestedReview) ?? false;
+
+  Future<void> setHasRequestedReview(bool requested) async =>
+      (await SharedPreferences.getInstance()).setBool(_hasRequestedReview, requested);
 
   /// One-shot migration from the old 100-stage/1-level-per-stage model to
   /// the 1,000-stage/20-30-level-per-stage model. Coins, hints, stamps,

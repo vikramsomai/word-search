@@ -10,7 +10,7 @@ This document contains all critical credentials, certificate fingerprints, AdMob
 |---|---|
 | **Package Name (Application ID)** | `com.stellorin.wordsearch.puzzle` |
 | **Google Play URL (Live Store)** | `https://play.google.com/store/apps/details?id=com.stellorin.wordsearch.puzzle` |
-| **Current Version** | `1.0.5` (Version Code: `6`) |
+| **Current Version** | `1.0.6` (Version Code: `7`) |
 | **Target SDK** | Android 16 (API 36) |
 | **Minimum SDK** | Android 7.0 (API 24) |
 
