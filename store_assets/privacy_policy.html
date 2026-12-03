@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Privacy Policy - Word Search</title>
+<style>
+  :root{
+    --blue:#1E88E5;
+    --blue-dark:#0E326E;
+    --heading:#0F172A;
+    --text:#1E293B;
+    --muted:#64748B;
+    --bg:#F1F5F9;
+    --card-bg:#FFFFFF;
+    --card-shadow:0 10px 30px rgba(15,23,42,0.06);
+    --border:#E2E8F0;
+    --th-bg:#F8FAFC;
+    --link:#0E326E;
+    --pill-bg:#EFF6FF;
+    --pill-border:#DBEAFE;
+    --pill-text:#0E326E;
+    --note-bg:#FFFBEB;
+    --note-border:#FDE68A;
+    --note-text:#92400E;
+    --contact-bg:#F0FDF4;
+    --contact-border:#BBF7D0;
+    --code-bg:#F1F5F9;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --heading:#F1F5F9;
+      --text:#CBD5E1;
+      --muted:#94A3B8;
+      --bg:#0B1220;
+      --card-bg:#111827;
+      --card-shadow:none;
+      --border:#1F2937;
+      --th-bg:#0B1220;
+      --link:#60A5FA;
+      --pill-bg:#0F2744;
+      --pill-border:#1E3A5F;
+      --pill-text:#93C5FD;
+      --note-bg:#1F2410;
+      --note-border:#3F3410;
+      --note-text:#FCD34D;
+      --contact-bg:#0E2318;
+      --contact-border:#1E4028;
+      --code-bg:#0B1220;
+    }
+  }
+  :root[data-theme="dark"]{
+    --heading:#F1F5F9;
+    --text:#CBD5E1;
+    --muted:#94A3B8;
+    --bg:#0B1220;
+    --card-bg:#111827;
+    --card-shadow:none;
+    --border:#1F2937;
+    --th-bg:#0B1220;
+    --link:#60A5FA;
+    --pill-bg:#0F2744;
+    --pill-border:#1E3A5F;
+    --pill-text:#93C5FD;
+    --note-bg:#1F2410;
+    --note-border:#3F3410;
+    --note-text:#FCD34D;
+    --contact-bg:#0E2318;
+    --contact-border:#1E4028;
+    --code-bg:#0B1220;
+  }
+  :root[data-theme="light"]{
+    --heading:#0F172A;
+    --text:#1E293B;
+    --muted:#64748B;
+    --bg:#F1F5F9;
+    --card-bg:#FFFFFF;
+    --card-shadow:0 10px 30px rgba(15,23,42,0.06);
+    --border:#E2E8F0;
+    --th-bg:#F8FAFC;
+    --link:#0E326E;
+    --pill-bg:#EFF6FF;
+    --pill-border:#DBEAFE;
+    --pill-text:#0E326E;
+    --note-bg:#FFFBEB;
+    --note-border:#FDE68A;
+    --note-text:#92400E;
+    --contact-bg:#F0FDF4;
+    --contact-border:#BBF7D0;
+    --code-bg:#F1F5F9;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    line-height:1.65;
+  }
+  header{
+    background:linear-gradient(135deg,var(--blue-dark),var(--blue));
+    color:#fff;
+    padding:48px 20px 56px;
+    text-align:center;
+  }
+  header .icon{
+    width:72px;height:72px;border-radius:18px;
+    background:#fff;
+    display:inline-flex;align-items:center;justify-content:center;
+    font-size:34px;margin-bottom:14px;
+    box-shadow:0 8px 24px rgba(0,0,0,0.25);
+  }
+  header h1{margin:0 0 6px;font-size:28px;font-weight:800;letter-spacing:-0.3px;}
+  header p{margin:0;opacity:0.9;font-size:14px;}
+  .wrap{
+    max-width:760px;
+    margin:-32px auto 60px;
+    padding:0 20px;
+  }
+  .card{
+    background:var(--card-bg);
+    border:1px solid var(--border);
+    border-radius:18px;
+    padding:36px 40px;
+    box-shadow:var(--card-shadow);
+  }
+  .meta{
+    display:flex;flex-wrap:wrap;gap:10px;
+    margin-bottom:28px;
+  }
+  .pill{
+    background:var(--pill-bg);color:var(--pill-text);
+    border:1px solid var(--pill-border);
+    font-size:12.5px;font-weight:600;
+    padding:6px 12px;border-radius:999px;
+  }
+  h2{
+    font-size:19px;
+    color:var(--heading);
+    margin:34px 0 10px;
+    border-top:1px solid var(--border);
+    padding-top:22px;
+  }
+  .card h2:first-of-type{border-top:none;padding-top:0;margin-top:0;}
+  h3{font-size:15.5px;color:var(--heading);margin:18px 0 6px;}
+  p, li{color:var(--text);font-size:15px;}
+  ul{padding-left:20px;margin:8px 0;}
+  li{margin-bottom:6px;}
+  code{background:var(--code-bg);border-radius:4px;padding:1px 5px;font-size:0.92em;}
+  a{color:var(--link);text-decoration:none;font-weight:600;}
+  a:hover{text-decoration:underline;}
+  .table-scroll{overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;margin:12px 0 4px;font-size:14px;}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:top;}
+  th{background:var(--th-bg);color:var(--muted);font-size:12.5px;text-transform:uppercase;letter-spacing:0.4px;}
+  .note{
+    background:var(--note-bg);border:1px solid var(--note-border);color:var(--note-text);
+    border-radius:12px;padding:14px 16px;font-size:13.5px;margin:16px 0;
+  }
+  .contact{
+    background:var(--contact-bg);border:1px solid var(--contact-border);
+    border-radius:14px;padding:20px 22px;margin-top:10px;
+  }
+  footer{
+    text-align:center;color:var(--muted);font-size:12.5px;
+    padding:0 20px 50px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="icon">🔍</div>
+  <h1>Privacy Policy</h1>
+  <p>Word Search &mdash; Word Search Puzzle Game</p>
+</header>
+
+<div class="wrap">
+  <div class="card">
+
+    <div class="meta">
+      <span class="pill">Effective Date: November 30, 2026</span>
+      <span class="pill">App: Word Search</span>
+      <span class="pill">Platform: Android (Google Play)</span>
+    </div>
+
+    <h2>1. Introduction</h2>
+    <p>
+      This Privacy Policy explains how <strong>Word Search</strong> (the "App", "we", "us") handles information
+      when you download and play the game. Word Search is a word-search puzzle game with 100+ stages, coins,
+      hints, and daily challenges. We built this policy to be clear and specific about what does &mdash; and does
+      not &mdash; happen with your data.
+    </p>
+    <p>
+      By using the App, you agree to the collection and use of information as described in this policy. If you do
+      not agree, please do not use the App.
+    </p>
+
+    <h2>2. Information We Collect</h2>
+    <h3>2.1 Information you provide</h3>
+    <p>
+      The App does <strong>not</strong> require account creation, sign-in, email address, or any personal profile
+      to play. We do not collect your name, phone number, email, or contact list.
+    </p>
+
+    <h3>2.2 Game data stored on your device</h3>
+    <p>
+      Your progress is saved locally on your device only, using Android's standard app-storage mechanism
+      (<code>SharedPreferences</code>). This includes:
+    </p>
+    <ul>
+      <li>Coins and hint balances</li>
+      <li>Completed stages and unlocked levels</li>
+      <li>Sound, theme (light/dark), and other in-app settings</li>
+      <li>Daily-challenge streak and extra-words progress</li>
+    </ul>
+    <p>
+      This information never leaves your device, is not sent to our servers (we do not operate a backend server),
+      and is deleted automatically if you uninstall the App or clear its storage from Android settings.
+    </p>
+
+    <h3>2.3 Information collected automatically by third parties</h3>
+    <p>
+      The App uses the third-party services listed in Section 3 below (primarily for showing ads). Those
+      providers may automatically collect technical and advertising information such as device identifiers
+      (e.g., Google Advertising ID), IP address, general device/OS information, app usage events, and
+      approximate location derived from IP &mdash; according to their own privacy policies, not ours.
+    </p>
+
+    <h2>3. Third-Party Services</h2>
+    <p>The App integrates the following third-party SDKs:</p>
+
+    <div class="table-scroll"><table>
+      <tr><th>Service</th><th>Purpose</th><th>Data involved</th></tr>
+      <tr>
+        <td><strong>Google AdMob</strong><br/>(Google Mobile Ads SDK)</td>
+        <td>Shows banner, interstitial, and rewarded video ads that help keep the App free</td>
+        <td>Advertising ID, device info, IP address, ad interaction data. See
+          <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener">Google's Ads Privacy &amp; Terms</a>
+          and <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>Google Play Services</strong></td>
+        <td>Required platform services for ads and app distribution on Android</td>
+        <td>Device and diagnostic identifiers per Google's policy</td>
+      </tr>
+      <tr>
+        <td><strong>Google Fonts</strong></td>
+        <td>Loads decorative in-app fonts</td>
+        <td>May request font files over the network; no personal data is submitted by the App</td>
+      </tr>
+    </table></div>
+
+    <div class="note">
+      We do not control how these third parties process data. We encourage you to review their respective
+      privacy policies. You can manage ad personalization for your device in your Google Account's
+      <a href="https://adssettings.google.com" target="_blank" rel="noopener">Ad Settings</a>, and reset or opt
+      out of your Advertising ID in your Android device settings.
+    </div>
+
+    <h2>4. App Permissions</h2>
+    <p>The App requests the following Android permissions, used strictly for the purposes below:</p>
+    <div class="table-scroll"><table>
+      <tr><th>Permission</th><th>Why it's needed</th></tr>
+      <tr><td><code>INTERNET</code></td><td>Loads ads and optional font assets</td></tr>
+      <tr><td><code>ACCESS_NETWORK_STATE</code></td><td>Lets the ad SDK check connectivity before requesting an ad</td></tr>
+    </table></div>
+    <p>The App does not request access to your camera, microphone, contacts, location, storage, or photos.</p>
+
+    <h2>5. How We Use Information</h2>
+    <ul>
+      <li>To operate core gameplay (saved entirely on your device)</li>
+      <li>To display advertising that supports the free version of the App, via Google AdMob</li>
+      <li>To diagnose crashes or technical issues, if reported voluntarily by you to our support email</li>
+    </ul>
+    <p>We do not use your information to build advertising profiles ourselves, and we do not sell personal data to anyone.</p>
+
+    <h2>6. Data Sharing</h2>
+    <p>
+      We do not sell, rent, or trade personal information. Technical/advertising identifiers may be shared with
+      Google as described in Section 3, strictly so that the AdMob SDK can function. We do not share data with
+      any other third party.
+    </p>
+
+    <h2>7. Children's Privacy</h2>
+    <p>
+      Word Search is intended for a general audience and is not specifically directed at children under 13.
+      We do not knowingly collect personal information from children. If you believe a child has provided us
+      with personal information, contact us at the email below so we can address it. If you are a parent
+      reviewing ads shown to a child, note that Google AdMob ad requests from this App can be configured to
+      request non-personalized ads in regions where child-directed treatment applies.
+    </p>
+
+    <h2>8. Your Choices &amp; Rights</h2>
+    <ul>
+      <li><strong>Local data:</strong> Uninstalling the App, or clearing its storage in Android Settings &rarr; Apps,
+        permanently deletes all locally saved progress.</li>
+      <li><strong>Ad personalization:</strong> Opt out or reset your Advertising ID via your device's Google
+        Settings &rarr; Ads.</li>
+      <li><strong>Access / deletion requests (GDPR, CCPA, and similar laws):</strong> Because we do not operate
+        user accounts or a backend server, we hold no personal data on our side to access or delete. For any
+        data processed by Google on our behalf, requests can also be directed to Google directly.</li>
+      <li>You can contact us any time using the details in Section 11 with questions or requests.</li>
+    </ul>
+
+    <h2>9. Data Security</h2>
+    <p>
+      All gameplay data remains on your device and is sandboxed by the Android operating system like any other
+      app's private storage. No server-side storage is used by this App, which limits the data available to be
+      exposed in the event of a breach on our end.
+    </p>
+
+    <h2>10. Changes to This Policy</h2>
+    <p>
+      We may update this Privacy Policy from time to time, for example to reflect new features or legal
+      requirements. Changes will be posted on this page with a new "Effective Date." Continued use of the App
+      after changes take effect constitutes acceptance of the revised policy.
+    </p>
+
+    <h2>11. Contact Us</h2>
+    <div class="contact">
+      <p style="margin:0 0 6px;">If you have questions about this Privacy Policy or how the App handles data, contact:</p>
+      <p style="margin:0;"><strong>Email:</strong> <a href="mailto:vikramsomai4@gmail.com">vikramsomai4@gmail.com</a></p>
+    </div>
+
+  </div>
+</div>
+
+<footer>
+  &copy; 2026 Word Search. This page is provided for Google Play Store Data Safety &amp; compliance purposes.
+</footer>
+
+</body>
+</html>
